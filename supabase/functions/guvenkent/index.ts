@@ -90,9 +90,20 @@ Deno.serve(async (req: Request) => {
       return response(401, { error: "Öğrenci oturumu gerekli." });
     const digest = joining ? "" : await hash(token);
     // A separate committed transaction counts failed actions too (no rollback bypass).
-    await rpc("gk_api_throttle", {
-      p_scope: joining ? "join" : "session:" + digest,
-    });
+    let admitted: unknown;
+    try {
+      admitted = await rpc("gk_api_throttle", {
+        p_scope: joining ? "join" : "session:" + digest,
+      });
+    } catch (e) {
+      // Also accept the SQLSTATE returned by migration 004 during rollout.
+      if ((e as { code?: string })?.code === "54000")
+        return response(429, { error: "Çok sık istek. Biraz bekle." });
+    }
+    if (admitted === false)
+      return response(429, { error: "Çok sık istek. Biraz bekle." });
+    if (admitted !== true)
+      return response(503, { error: "İstek sınırı doğrulanamadı. Biraz bekle." });
     let args: Record<string, unknown> = { p_session_hash: digest },
       name = "gk_" + action;
     if (joining)

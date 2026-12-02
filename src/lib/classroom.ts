@@ -140,14 +140,22 @@ async function jsonRequest(
     cache: "no-store",
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok)
+  // Teacher mutations report expected failures after committing admission.
+  const errorCode = data?.errorCode;
+  const status =
+    response.ok &&
+    path.startsWith("/rest/v1/rpc/") &&
+    (errorCode === 400 || errorCode === 403 || errorCode === 429)
+      ? errorCode
+      : response.status;
+  if (!response.ok || status !== response.status)
     throw new ApiError(
-      response.status === 401 || response.status === 403
+      status === 401 || status === 403
         ? "Oturum sona erdi veya bu işlem için yetkin yok."
-        : response.status === 429
+        : status === 429
           ? "Çok sık istek gönderildi. Biraz bekle."
           : "İşlem tamamlanamadı. Bağlantıyı ve bilgilerini kontrol et.",
-      response.status,
+      status,
     );
   return data;
 }

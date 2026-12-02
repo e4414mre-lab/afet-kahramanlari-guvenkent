@@ -21,7 +21,8 @@ A=str(uuid.uuid4());B=str(uuid.uuid4());X=str(uuid.uuid4())
 sql(f"insert into auth.users values('{A}'),('{B}'),('{X}');insert into guvenkent.teacher_profiles(user_id,display_name) values('{A}','Test Eğitmen A'),('{B}','Test Eğitmen B');")
 ca=call('gk_create_class',['Örnek 5-A'],'authenticated',A);cb=call('gk_create_class',['Örnek 5-B'],'authenticated',B)
 check('non-provisioned auth user cannot become teacher',lambda:call('gk_create_class',['Yetkisiz'],'authenticated',X,True))
-check('teacher B cannot mutate A class',lambda:call('gk_manage_class',[ca['id'],'rotate'],'authenticated',B,True))
+assert call('gk_manage_class',[ca['id'],'rotate'],'authenticated',B)=={'errorCode':403}
+check('teacher B cannot mutate A class',lambda:None)
 check('teacher B cannot read A dashboard',lambda:call('gk_class_dashboard',[ca['id']],'authenticated',B,True))
 check('teacher B RLS SELECT sees zero A rows',lambda: (sql("select count(*) from guvenkent.classes where id="+lit(ca['id'])+';','authenticated',B)=='0') or (_ for _ in ()).throw(AssertionError()))
 check('anonymous cannot read students',lambda:sql('select * from guvenkent.students;','anon',fail=True))
@@ -96,9 +97,37 @@ for kind,expected_score in [('matching',7),('drag_drop',10),('true_false',0)]:
 check('real SQL partial grades exactly 7/20,10/20,0/20',lambda:None)
 bs=call('gk_join_class',[sha(cb['joinToken']),'Arşiv Örneği']);call('gk_manage_class',[cb['id'],'archive'],'authenticated',B);call('gk_resume_session',[sha(bs['sessionToken'])],fail=True);call('gk_class_preview',[sha(cb['joinToken'])],fail=True)
 check('archiving revokes sessions and closes admission',lambda:None)
-for _ in range(60):call('gk_api_throttle',['join'])
-call('gk_api_throttle',['join'],fail=True)
-check('committed edge throttle blocks subsequent requests at configured limit',lambda:None)
+for role in ['anon','authenticated']:
+ for rpc,args in [('gk_api_throttle',['join']),('gk_assessment_history',[h1]),('gk_start_attempt',[h1])]:
+  call(rpc,args,role,A if role=='authenticated' else None,True)
+sql('select guvenkent.require_teacher();','service_role',fail=True)
+sql('select * from guvenkent.rate_limits;','authenticated',A,True)
+sql('select join_token_hash from guvenkent.classes;','authenticated',A,True)
+sql('select seed from guvenkent.assessment_attempts;','authenticated',A,True)
+check('private helpers, counters, student RPCs and capability columns deny direct access',lambda:None)
+# Seed the current bucket to exercise its boundary without a slow 60-connection loop.
+sql("insert into guvenkent.rate_limits values ('edge-join',date_trunc('minute',clock_timestamp()),59);")
+assert call('gk_api_throttle',['join']) is True
+call('gk_class_preview',['a'*64],fail=True)
+assert call('gk_api_throttle',['join']) is False
+assert sql("select hits from guvenkent.rate_limits where bucket='edge-global';")=='2'
+assert sql("select hits from guvenkent.rate_limits where bucket='edge-join';")=='61'
+check('failed action preserves admission and scoped denial still charges the global counter',lambda:None)
+scope='session:'+h1
+sql("insert into guvenkent.rate_limits values ("+lit('edge:'+scope)+",date_trunc('minute',clock_timestamp()),178);")
+with ThreadPoolExecutor(max_workers=4) as pool:
+ decisions=list(pool.map(lambda _:call('gk_api_throttle',[scope]),range(4)))
+assert sorted(decisions)==[False,False,True,True]
+assert sql("select hits from guvenkent.rate_limits where bucket='edge-global';")=='6'
+sql("update guvenkent.rate_limits set hits=600, minute=date_trunc('minute',clock_timestamp()) where bucket='edge-global';")
+assert call('gk_api_throttle',['session:'+h2]) is False
+assert sql("select hits from guvenkent.rate_limits where bucket='edge-global';")=='601'
+assert sql("select count(*) from guvenkent.rate_limits where bucket="+lit('edge:session:'+h2)+";")=='0'
+check('concurrent session admissions honor quota and global denial skips scoped writes',lambda:None)
+sql(f"update guvenkent.rate_limits set hits=29, minute=date_trunc('minute',clock_timestamp()) where bucket='teacher-request:{B}';")
+assert call('gk_create_class',['x'],'authenticated',B)=={'errorCode':400}
+assert call('gk_create_class',['Valid label'],'authenticated',B)=={'errorCode':429}
+check('failed teacher mutation consumes quota across direct RPC calls',lambda:None)
 call('gk_manage_class',[ca['id'],'delete'],'authenticated',A);assert sql('select count(*) from guvenkent.students where class_id='+lit(ca['id'])+';')=='0'
 check('class deletion cascades private student records',lambda:None)
 Path('/workspace/teacher-validation/database-results.json').write_text(json.dumps({'result':'PASS','engine':'Real PostgreSQL 17 Docker, isolated synthetic fixture; not Supabase Auth integration','checks':results},ensure_ascii=False,indent=2)+'\n')
