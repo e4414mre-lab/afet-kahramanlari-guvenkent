@@ -31,6 +31,8 @@ function App() {
   const [name, setName] = useState("");
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const openSettings = () => {
+    // Re-opening settings must keep the original return target, or "back" loops to settings.
+    if (view === "settings") return;
     setReturnTo(view);
     setView("settings");
   };
