@@ -2,10 +2,15 @@ from pathlib import Path
 import subprocess,json
 root=Path(__file__).resolve().parents[1];base='be10636';
 def git(*args):return subprocess.check_output(['git',*args],cwd=root)
-paths=git('ls-tree','-r','--name-only',base,'public/assets','src/data','src/game').decode().splitlines();paths=[p for p in paths if p!='src/game/story.ts'];paths+=['src/lib/settings.ts','docs/data/final-question-bank-v1.1.json','docs/data/final-question-bank-v1.json']
+paths=git('ls-tree','-r','--name-only',base,'public/assets','src/data','src/game').decode().splitlines();paths=[p for p in paths if p not in ('src/game/story.ts','src/game/AdventureScene.ts')];paths+=['src/lib/settings.ts','docs/data/final-question-bank-v1.1.json','docs/data/final-question-bank-v1.json']
 checks=[]
 for p in paths:
  blob=git('rev-parse',base+':'+p).decode().strip();assert blob==git('hash-object',p).decode().strip(),p;checks.append({'path':p,'baseBlob':blob,'unchanged':True})
 css=git('show',base+':src/styles/app.css');assert (root/'src/styles/app.css').read_bytes().startswith(css)
 s=git('show',base+':src/game/story.ts').decode();now=(root/'src/game/story.ts').read_text();now=now.replace('import { RemoteFinalFlow } from "./remoteFinalFlow.ts";','import { FinalAssessmentFlow } from "./finalAssessmentFlow.ts";').replace('ReturnType<RemoteFinalFlow["snapshot"]>','ReturnType<FinalAssessmentFlow["snapshot"]>').replace('new RemoteFinalFlow(() => this.notify())','new FinalAssessmentFlow()');assert now==s
-result={'result':'PASS','baseCommit':git('rev-parse',base).decode().strip(),'unchangedFiles':len(checks),'allExistingSceneFilesUnchanged':True,'existingCssPrefixUnchanged':True,'storyOnlyFinalTransportChanged':True,'files':checks};(root/'docs/screenshots/teacher-source-regression.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n');print('PASS',len(checks),'original files; scenes/art/data/CSS/quest logic preserved')
+# AdventureScene may only differ by the user-approved jointed walk rig hook-up (cagriRig.ts).
+a=git('show',base+':src/game/AdventureScene.ts').decode();now=(root/'src/game/AdventureScene.ts').read_text()
+for new,old in [('import Phaser from "phaser";\nimport { createCagriRig, type CagriRig } from "./cagriRig";\n','import Phaser from "phaser";\n'),('  private rig?: CagriRig;\n',''),('    this.rig = createCagriRig(this);\n    const sprite = this.rig?.root ?? this.picture("cagri", 0, 1, 66, 99);\n','    const sprite = this.picture("cagri", 0, 1, 66, 99);\n'),('    const startX = this.child.x,\n      startY = this.child.y;\n',''),('    this.rig?.step(\n      dt,\n      this.child.x - startX,\n      this.child.y - startY,\n      this.session.settings.reducedMotion,\n    );\n','')]:
+ assert now.count(new)==1,new;now=now.replace(new,old)
+assert now==a,'AdventureScene changed beyond the walk rig hook-up'
+result={'result':'PASS','baseCommit':git('rev-parse',base).decode().strip(),'unchangedFiles':len(checks),'allExistingSceneFilesUnchanged':True,'existingCssPrefixUnchanged':True,'storyOnlyFinalTransportChanged':True,'adventureSceneOnlyWalkRigHookChanged':True,'files':checks};(root/'docs/screenshots/teacher-source-regression.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n');print('PASS',len(checks),'original files; scenes/art/data/CSS/quest logic preserved')

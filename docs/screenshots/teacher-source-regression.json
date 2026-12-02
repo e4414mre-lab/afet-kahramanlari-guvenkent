@@ -1,10 +1,11 @@
 {
   "result": "PASS",
   "baseCommit": "be106360675fd2b87f4d3575d246ca55298984f1",
-  "unchangedFiles": 106,
+  "unchangedFiles": 105,
   "allExistingSceneFilesUnchanged": true,
   "existingCssPrefixUnchanged": true,
   "storyOnlyFinalTransportChanged": true,
+  "adventureSceneOnlyWalkRigHookChanged": true,
   "files": [
     {
       "path": "public/assets/avalanche/README.md",
@@ -379,11 +380,6 @@
     {
       "path": "src/data/landslide.ts",
       "baseBlob": "6921059e0523095fce93bdd6fa1b5f5a4f8d77bf",
-      "unchanged": true
-    },
-    {
-      "path": "src/game/AdventureScene.ts",
-      "baseBlob": "11a1b7cffcf0da168671b9d2b500aea5ea36683f",
       "unchanged": true
     },
     {

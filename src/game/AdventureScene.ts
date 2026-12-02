@@ -1,5 +1,6 @@
 import { findWalkPath } from "./navigation";
 import Phaser from "phaser";
+import { createCagriRig, type CagriRig } from "./cagriRig";
 import type { GameSession, SceneId, InteractionId } from "./story";
 import { closest, blocked, type Hotspot, type Obstacle } from "./townHallData";
 
@@ -18,6 +19,7 @@ type Definition = {
 export abstract class AdventureScene extends Phaser.Scene {
   protected child!: Phaser.GameObjects.Container;
   protected robot!: Phaser.GameObjects.Container;
+  private rig?: CagriRig;
   protected props = new Map<InteractionId, Phaser.GameObjects.Image>();
   private keys?: Record<string, Phaser.Input.Keyboard.Key>;
   private target?: Phaser.Math.Vector2;
@@ -96,7 +98,8 @@ export abstract class AdventureScene extends Phaser.Scene {
     this.drawWorld();
     const pos = this.session.positions[this.sceneId] ?? this.definition.spawn;
     const shadow = this.add.ellipse(0, 0, 32, 10, 0x203f43, 0.2);
-    const sprite = this.picture("cagri", 0, 1, 66, 99);
+    this.rig = createCagriRig(this);
+    const sprite = this.rig?.root ?? this.picture("cagri", 0, 1, 66, 99);
     this.child = this.add
       .container(pos.x, pos.y, sprite ? [shadow, sprite] : [shadow])
       .setDepth(pos.y);
@@ -365,6 +368,8 @@ export abstract class AdventureScene extends Phaser.Scene {
     }
     if (this.session.transitioning) return;
     const dt = Math.min(delta, 50) / 1000;
+    const startX = this.child.x,
+      startY = this.child.y;
     this.elapsed += dt;
     const down = (k: string) => (this.keys?.[k]?.isDown ? 1 : 0);
     const c = this.session.controls;
@@ -411,6 +416,12 @@ export abstract class AdventureScene extends Phaser.Scene {
       if (!blocked(x, this.child.y, obstacles)) this.child.x = x;
       if (!blocked(this.child.x, y, obstacles)) this.child.y = y;
     }
+    this.rig?.step(
+      dt,
+      this.child.x - startX,
+      this.child.y - startY,
+      this.session.settings.reducedMotion,
+    );
     this.child.setDepth(this.child.y);
     const follow = new Phaser.Math.Vector2(
       this.child.x - 48 - this.robot.x,
