@@ -27,6 +27,13 @@ const QUEST_ORDER: readonly StoryQuest[] = [
   "reviewCityPlan",
   "goToSchool",
 ];
+/** Background music per chapter-1 place; quiet so dialogue always sits on top. */
+const MUSIC: Partial<Record<SceneId, string>> = {
+  CitySquare: "/assets/audio/music/square.mp3",
+  TownHall: "/assets/audio/music/hall.mp3",
+};
+const MUSIC_LEVEL = 0.22;
+const MUSIC_UNDER_VOICE = 0.09;
 /** Browser-voice fallback shaping per speaker. */
 const TTS: Record<Speaker, { pitch: number; rate: number }> = {
   afi: { pitch: 1.3, rate: 1.02 },
@@ -47,6 +54,9 @@ class GameAudio {
   private ambienceTimer?: ReturnType<typeof setTimeout>;
   private ambienceScene: SceneId | null = null;
   private voice?: HTMLAudioElement;
+  private music?: HTMLAudioElement;
+  private musicPath = "";
+  private fades: ReturnType<typeof setInterval>[] = [];
   private missing = new Set<string>();
   private pendingLine?: string;
   private voiceTimer?: ReturnType<typeof setTimeout>;
@@ -85,6 +95,7 @@ class GameAudio {
       this.speak(page);
     }
     if (!this.ambienceNodes.length) this.startAmbience();
+    this.updateMusic();
   }
 
   configure(settings: Settings, paused: boolean) {
@@ -95,6 +106,7 @@ class GameAudio {
 
   private apply() {
     if (!this.settings.voice || this.paused) this.stopVoice();
+    this.updateMusic();
     if (!this.ctx || !this.sfx || !this.amb) return;
     const t = this.ctx.currentTime;
     this.sfx.gain.setTargetAtTime(
@@ -191,6 +203,14 @@ class GameAudio {
       if (this.voice === audio) this.readAloud(line);
     });
     this.voice = audio;
+    // Duck the music while someone speaks, then bring it back.
+    this.fadeMusic(MUSIC_UNDER_VOICE);
+    audio.addEventListener("ended", () => {
+      if (this.voice === audio) {
+        this.voice = undefined;
+        this.fadeMusic(MUSIC_LEVEL);
+      }
+    });
     audio.play().catch(() => {
       /* Blocked or missing: the error listener handles a missing file. */
     });
@@ -207,8 +227,69 @@ class GameAudio {
     u.pitch = TTS[line.speaker].pitch;
     u.rate = TTS[line.speaker].rate;
     u.volume = 0.8;
+    u.onend = () => this.fadeMusic(MUSIC_LEVEL);
     window.speechSynthesis.cancel();
+    this.fadeMusic(MUSIC_UNDER_VOICE);
     window.speechSynthesis.speak(u);
+  }
+
+  // ---------- Music ----------
+
+  private musicWanted() {
+    if (!this.ctx || !this.settings.music || this.paused || !this.scene)
+      return undefined;
+    const path = MUSIC[this.scene];
+    return path && !this.missing.has(path) ? path : undefined;
+  }
+
+  private fade(
+    el: HTMLAudioElement,
+    to: number,
+    ms: number,
+    done?: () => void,
+  ) {
+    const from = el.volume;
+    const start = performance.now();
+    const id = setInterval(() => {
+      const k = Math.min(1, (performance.now() - start) / ms);
+      el.volume = Math.max(0, Math.min(1, from + (to - from) * k));
+      if (k >= 1) {
+        clearInterval(id);
+        this.fades = this.fades.filter((f) => f !== id);
+        done?.();
+      }
+    }, 40);
+    this.fades.push(id);
+  }
+
+  private fadeMusic(level: number) {
+    if (this.music) this.fade(this.music, level, 400);
+  }
+
+  private updateMusic() {
+    const wanted = this.musicWanted();
+    if (wanted === this.musicPath && this.music) return;
+    const old = this.music;
+    if (old) this.fade(old, 0, 700, () => old.pause());
+    this.music = undefined;
+    this.musicPath = wanted ?? "";
+    if (!wanted) return;
+    const el = new Audio(wanted);
+    el.loop = true;
+    el.volume = 0;
+    this.music = el;
+    // A missing track simply stays silent.
+    el.play()
+      .then(() =>
+        this.fade(el, this.voice ? MUSIC_UNDER_VOICE : MUSIC_LEVEL, 1200),
+      )
+      .catch(() => {
+        if (this.music === el) {
+          this.music = undefined;
+          this.musicPath = "";
+          this.missing.add(wanted);
+        }
+      });
   }
 
   private stopVoice() {
@@ -216,6 +297,7 @@ class GameAudio {
     if (this.voice) {
       this.voice.pause();
       this.voice = undefined;
+      this.fadeMusic(MUSIC_LEVEL);
     }
     if (
       typeof window !== "undefined" &&
