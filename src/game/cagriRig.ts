@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { RIG, advancePhase, walkPose } from "./walkPose";
+import { gameAudio } from "./audio/gameAudio";
 
 /** Colours sampled from cagri-concept.png so the drawn body matches the painted head. */
 const C = {
@@ -50,8 +51,7 @@ function headTextures(scene: Phaser.Scene) {
   if (scene.textures.exists(FRONT_KEY) && scene.textures.exists(BACK_KEY))
     return true;
   const source = scene.textures.get("cagri").getSourceImage() as
-    | HTMLImageElement
-    | HTMLCanvasElement;
+    HTMLImageElement | HTMLCanvasElement;
   const front = scene.textures.createCanvas(FRONT_KEY, HEAD.w, HEAD.h);
   const back = scene.textures.createCanvas(BACK_KEY, HEAD.w, HEAD.h);
   if (!front || !back) return false;
@@ -65,7 +65,17 @@ function headTextures(scene: Phaser.Scene) {
   ctx.save();
   ctx.translate(HEAD.w, 0);
   ctx.scale(-1, 1);
-  ctx.drawImage(source, HEAD.x, HEAD.y, HEAD.w, HEAD.hair, 0, 0, HEAD.w, HEAD.h * 0.86);
+  ctx.drawImage(
+    source,
+    HEAD.x,
+    HEAD.y,
+    HEAD.w,
+    HEAD.hair,
+    0,
+    0,
+    HEAD.w,
+    HEAD.h * 0.86,
+  );
   ctx.globalCompositeOperation = "destination-in";
   ctx.drawImage(source, HEAD.x, HEAD.y, HEAD.w, HEAD.h, 0, 0, HEAD.w, HEAD.h);
   ctx.restore();
@@ -92,13 +102,25 @@ function segment(
   const g = scene.add.graphics();
   const r = width / 2;
   g.fillStyle(fill).fillRoundedRect(-r, -r, width, length + width, r);
-  g.fillStyle(shade, 0.9).fillRoundedRect(r * 0.15, -r, r * 0.85, length + width, {
-    tl: 0,
-    tr: r,
-    bl: 0,
-    br: r,
-  });
-  g.lineStyle(0.9, C.line, 0.55).strokeRoundedRect(-r, -r, width, length + width, r);
+  g.fillStyle(shade, 0.9).fillRoundedRect(
+    r * 0.15,
+    -r,
+    r * 0.85,
+    length + width,
+    {
+      tl: 0,
+      tr: r,
+      bl: 0,
+      br: r,
+    },
+  );
+  g.lineStyle(0.9, C.line, 0.55).strokeRoundedRect(
+    -r,
+    -r,
+    width,
+    length + width,
+    r,
+  );
   return g;
 }
 
@@ -120,9 +142,17 @@ function span(
 
 function shoe(scene: Phaser.Scene, far: boolean) {
   const g = scene.add.graphics();
-  g.fillStyle(far ? C.shoeDark : C.shoe).fillRoundedRect(-3.6, -1.5, 11.6, 5.2, 2.4);
+  g.fillStyle(far ? C.shoeDark : C.shoe).fillRoundedRect(
+    -3.6,
+    -1.5,
+    11.6,
+    5.2,
+    2.4,
+  );
   g.fillStyle(C.sole).fillRoundedRect(-3.8, 2.6, 12, 2.4, 1.1);
-  g.lineStyle(0.8, C.stripe, 0.95).lineBetween(-0.5, -0.6, 1.8, 2.2).lineBetween(1.6, -1, 3.9, 2);
+  g.lineStyle(0.8, C.stripe, 0.95)
+    .lineBetween(-0.5, -0.6, 1.8, 2.2)
+    .lineBetween(1.6, -1, 3.9, 2);
   g.lineStyle(0.8, C.line, 0.55).strokeRoundedRect(-3.8, -1.5, 12, 6.5, 2.4);
   return g;
 }
@@ -140,11 +170,23 @@ function frontTorso(scene: Phaser.Scene) {
   g.fillStyle(C.hoodieDark).fillEllipse(-0.5, -73.5, 23, 9);
   g.fillStyle(C.pants).fillRoundedRect(-11, -53, 22, 9, 3);
   g.fillStyle(C.hoodie).fillRoundedRect(-12.6, -76, 25.2, 29, 6);
-  g.fillStyle(C.hoodieLight, 0.75).fillRoundedRect(-12.6, -76, 7, 26, { tl: 6, tr: 0, bl: 4, br: 0 });
-  g.fillStyle(C.hoodieDark, 0.9).fillRoundedRect(6.4, -76, 6.2, 29, { tl: 0, tr: 6, bl: 0, br: 6 });
+  g.fillStyle(C.hoodieLight, 0.75).fillRoundedRect(-12.6, -76, 7, 26, {
+    tl: 6,
+    tr: 0,
+    bl: 4,
+    br: 0,
+  });
+  g.fillStyle(C.hoodieDark, 0.9).fillRoundedRect(6.4, -76, 6.2, 29, {
+    tl: 0,
+    tr: 6,
+    bl: 0,
+    br: 6,
+  });
   g.fillStyle(C.tee).fillRect(-3.4, -74.5, 7.8, 24.5);
   g.fillStyle(C.collar).fillRect(-3.4, -74.8, 7.8, 1.6);
-  g.lineStyle(0.8, C.zip, 0.95).lineBetween(-3.4, -74, -3.4, -50).lineBetween(4.4, -74, 4.4, -50);
+  g.lineStyle(0.8, C.zip, 0.95)
+    .lineBetween(-3.4, -74, -3.4, -50)
+    .lineBetween(4.4, -74, 4.4, -50);
   g.fillStyle(C.hoodieDark).fillRoundedRect(-12.6, -50.6, 25.2, 3.6, 1.6);
   g.lineStyle(0.7, C.hoodieDark, 0.9).lineBetween(6, -60, 10.5, -53.5);
   g.lineStyle(0.9, C.line, 0.55).strokeRoundedRect(-12.6, -76, 25.2, 29, 6);
@@ -155,33 +197,86 @@ function backTorso(scene: Phaser.Scene) {
   const g = scene.add.graphics();
   g.fillStyle(C.pants).fillRoundedRect(-11, -53, 22, 9, 3);
   g.fillStyle(C.hoodie).fillRoundedRect(-12.6, -76, 25.2, 29, 6);
-  g.fillStyle(C.hoodieLight, 0.6).fillRoundedRect(-12.6, -76, 6, 27, { tl: 6, tr: 0, bl: 4, br: 0 });
-  g.fillStyle(C.hoodieDark, 0.85).fillRoundedRect(7, -76, 5.6, 29, { tl: 0, tr: 6, bl: 0, br: 6 });
+  g.fillStyle(C.hoodieLight, 0.6).fillRoundedRect(-12.6, -76, 6, 27, {
+    tl: 6,
+    tr: 0,
+    bl: 4,
+    br: 0,
+  });
+  g.fillStyle(C.hoodieDark, 0.85).fillRoundedRect(7, -76, 5.6, 29, {
+    tl: 0,
+    tr: 6,
+    bl: 0,
+    br: 6,
+  });
   g.lineStyle(0.6, C.hoodieDark, 0.7).lineBetween(0, -62, 0, -51);
   g.fillStyle(C.hoodieDark).fillRoundedRect(-12.6, -50.6, 25.2, 3.6, 1.6);
   g.lineStyle(0.9, C.line, 0.55).strokeRoundedRect(-12.6, -76, 25.2, 29, 6);
   // Hood resting on the shoulders, drawn over the back and under the head.
-  g.fillStyle(C.hoodieDark).fillRoundedRect(-9.5, -77.5, 19, 14.5, { tl: 4, tr: 4, bl: 9, br: 9 });
-  g.fillStyle(C.hoodie).fillRoundedRect(-8.3, -76.6, 16.6, 12, { tl: 3, tr: 3, bl: 8, br: 8 });
+  g.fillStyle(C.hoodieDark).fillRoundedRect(-9.5, -77.5, 19, 14.5, {
+    tl: 4,
+    tr: 4,
+    bl: 9,
+    br: 9,
+  });
+  g.fillStyle(C.hoodie).fillRoundedRect(-8.3, -76.6, 16.6, 12, {
+    tl: 3,
+    tr: 3,
+    bl: 8,
+    br: 8,
+  });
   g.fillStyle(C.hoodieDeep, 0.9).fillEllipse(0, -75.2, 11, 4);
-  g.lineStyle(0.8, C.line, 0.5).strokeRoundedRect(-9.5, -77.5, 19, 14.5, { tl: 4, tr: 4, bl: 9, br: 9 });
+  g.lineStyle(0.8, C.line, 0.5).strokeRoundedRect(-9.5, -77.5, 19, 14.5, {
+    tl: 4,
+    tr: 4,
+    bl: 9,
+    br: 9,
+  });
   g.fillStyle(C.skinDark).fillRoundedRect(-3, -77.5, 6, 3.4, 1.4);
   return g;
 }
 
-type Limb = { upper: Phaser.GameObjects.Graphics; lower: Phaser.GameObjects.Graphics; end: Phaser.GameObjects.Graphics };
+type Limb = {
+  upper: Phaser.GameObjects.Graphics;
+  lower: Phaser.GameObjects.Graphics;
+  end: Phaser.GameObjects.Graphics;
+};
 
 /** Jointed, procedurally animated Çağrı built from the concept head and sampled palette. */
 export function createCagriRig(scene: Phaser.Scene): CagriRig | undefined {
   if (!scene.textures.exists("cagri") || !headTextures(scene)) return undefined;
   const legs: Limb[] = [true, false].map((far) => ({
-    upper: segment(scene, RIG.thigh, 8, far ? C.pantsDark : C.pants, C.pantsDark),
-    lower: segment(scene, RIG.shin, 6.8, far ? C.pantsDark : C.pants, C.pantsDark),
+    upper: segment(
+      scene,
+      RIG.thigh,
+      8,
+      far ? C.pantsDark : C.pants,
+      C.pantsDark,
+    ),
+    lower: segment(
+      scene,
+      RIG.shin,
+      6.8,
+      far ? C.pantsDark : C.pants,
+      C.pantsDark,
+    ),
     end: shoe(scene, far),
   }));
   const arms: Limb[] = [true, false].map((far) => ({
-    upper: segment(scene, RIG.upperArm, 6.8, far ? C.hoodieDark : C.hoodie, C.hoodieDark),
-    lower: segment(scene, RIG.forearm, 6, far ? C.hoodieDark : C.hoodie, C.hoodieDark),
+    upper: segment(
+      scene,
+      RIG.upperArm,
+      6.8,
+      far ? C.hoodieDark : C.hoodie,
+      C.hoodieDark,
+    ),
+    lower: segment(
+      scene,
+      RIG.forearm,
+      6,
+      far ? C.hoodieDark : C.hoodie,
+      C.hoodieDark,
+    ),
     end: hand(scene, far),
   }));
   const torsoFront = frontTorso(scene);
@@ -213,7 +308,9 @@ export function createCagriRig(scene: Phaser.Scene): CagriRig | undefined {
     facing = 1,
     back = false,
     side = true,
-    turn = 1;
+    turn = 1,
+    travel = 0,
+    steps = -1;
   const heading = new Phaser.Math.Vector2(1, 0.25);
   order(back, side);
 
@@ -234,7 +331,10 @@ export function createCagriRig(scene: Phaser.Scene): CagriRig | undefined {
       const p = pose.legs[i];
       const hx = RIG.hipX[i] * spread + sway,
         hy = RIG.hipY + pose.bodyY;
-      const [kx, ky] = project(-RIG.thigh * Math.sin(p.hip), RIG.thigh * Math.cos(p.hip));
+      const [kx, ky] = project(
+        -RIG.thigh * Math.sin(p.hip),
+        RIG.thigh * Math.cos(p.hip),
+      );
       const b = p.hip + p.knee;
       const [ax, ay] = project(-RIG.shin * Math.sin(b), RIG.shin * Math.cos(b));
       span(l.upper, hx, hy, hx + kx, hy + ky, RIG.thigh);
@@ -249,13 +349,26 @@ export function createCagriRig(scene: Phaser.Scene): CagriRig | undefined {
       const p = pose.arms[i];
       const sx = RIG.shoulderX[i] * (0.62 + 0.38 * lateral) + chestX,
         sy = RIG.shoulderY + chestY;
-      const [ex, ey] = project(-RIG.upperArm * Math.sin(p.shoulder), RIG.upperArm * Math.cos(p.shoulder));
+      const [ex, ey] = project(
+        -RIG.upperArm * Math.sin(p.shoulder),
+        RIG.upperArm * Math.cos(p.shoulder),
+      );
       const b = p.shoulder + p.elbow;
-      const [wx, wy] = project(-RIG.forearm * Math.sin(b), RIG.forearm * Math.cos(b));
+      const [wx, wy] = project(
+        -RIG.forearm * Math.sin(b),
+        RIG.forearm * Math.cos(b),
+      );
       // Arms rest slightly outward from the body whatever the view.
       const out = (i === 0 ? -1 : 1) * 0.9 * lateral;
       span(a.upper, sx, sy, sx + ex + out, sy + ey, RIG.upperArm);
-      span(a.lower, sx + ex + out, sy + ey, sx + ex + wx + out * 1.6, sy + ey + wy, RIG.forearm);
+      span(
+        a.lower,
+        sx + ex + out,
+        sy + ey,
+        sx + ex + wx + out * 1.6,
+        sy + ey + wy,
+        RIG.forearm,
+      );
       a.end.setPosition(sx + ex + wx + out * 1.6, sy + ey + wy);
       a.end.rotation = a.lower.rotation;
     });
@@ -278,7 +391,8 @@ export function createCagriRig(scene: Phaser.Scene): CagriRig | undefined {
         heading.x += (dx / distance - heading.x) * k;
         heading.y += (dy / distance - heading.y) * k;
         heading.normalize();
-        const nextFacing = Math.abs(heading.x) > 0.2 ? Math.sign(heading.x) : facing;
+        const nextFacing =
+          Math.abs(heading.x) > 0.2 ? Math.sign(heading.x) : facing;
         // Hysteresis keeps diagonal walking from flickering between views.
         const nextBack = back ? heading.y < -0.25 : heading.y < -0.5;
         const nextSide = Math.abs(heading.x) > 0.7;
@@ -289,10 +403,21 @@ export function createCagriRig(scene: Phaser.Scene): CagriRig | undefined {
         side = nextSide;
       }
       turn = Math.min(1, turn + dt * (reducedMotion ? 100 : 9));
-      amount += ((moving ? 1 : 0) - amount) * Math.min(1, dt * (moving ? 9 : 6));
+      amount +=
+        ((moving ? 1 : 0) - amount) * Math.min(1, dt * (moving ? 9 : 6));
       if (amount < 0.01 && !moving) amount = 0;
-      if (moving) phase = advancePhase(phase, distance);
-      else if (amount === 0) phase = 0;
+      if (moving) {
+        phase = advancePhase(phase, distance);
+        // A heel strikes at phase π/2 and 3π/2 of every cycle; sound each one.
+        travel += distance;
+        const strikes = Math.floor((travel / RIG.cycle) * 2 - 0.5);
+        if (strikes > steps && amount > 0.4) gameAudio.footstep();
+        steps = Math.max(steps, strikes);
+      } else if (amount === 0) {
+        phase = 0;
+        travel = 0;
+        steps = -1;
+      }
       breath += dt * 2.2;
       apply(reducedMotion);
     },

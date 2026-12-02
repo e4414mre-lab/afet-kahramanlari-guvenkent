@@ -23,8 +23,14 @@ test("while walking one sole is always planted and the hips only dip slightly", 
   for (const phase of phases) {
     const pose = walkPose(phase, 1);
     const soles = ground(pose);
-    assert.ok(Math.abs(Math.max(...soles)) < 1e-9, `no foot on ground at ${phase}`);
-    assert.ok(soles.every((y) => y <= 1e-9), "a foot sinks below the ground");
+    assert.ok(
+      Math.abs(Math.max(...soles)) < 1e-9,
+      `no foot on ground at ${phase}`,
+    );
+    assert.ok(
+      soles.every((y) => y <= 1e-9),
+      "a foot sinks below the ground",
+    );
     // Hips drop (y grows downward) as the stride opens, by a few pixels at most.
     assert.ok(pose.bodyY >= -1e-9 && pose.bodyY < 6, `bob ${pose.bodyY}`);
   }
@@ -34,7 +40,10 @@ test("legs alternate and each arm swings against the leg on its side", () => {
   let lifted = 0;
   for (const phase of phases) {
     const pose = walkPose(phase, 1);
-    assert.ok(pose.legs[0].hip * pose.legs[1].hip <= 1e-12, "legs swing together");
+    assert.ok(
+      pose.legs[0].hip * pose.legs[1].hip <= 1e-12,
+      "legs swing together",
+    );
     for (const side of [0, 1]) {
       const legForward = -pose.legs[side].hip;
       const rest = side === 0 ? 0.07 : -0.07;
@@ -44,9 +53,15 @@ test("legs alternate and each arm swings against the leg on its side", () => {
     const soles = ground(pose);
     if (Math.abs(soles[0] - soles[1]) > 2) lifted++;
   }
-  assert.ok(lifted > phases.length / 3, "feet never visibly lift off the ground");
+  assert.ok(
+    lifted > phases.length / 3,
+    "feet never visibly lift off the ground",
+  );
   const strides = phases.map((p) => walkPose(p, 1).legs[1].hip);
-  assert.ok(Math.max(...strides) - Math.min(...strides) > 0.8, "stride too small");
+  assert.ok(
+    Math.max(...strides) - Math.min(...strides) > 0.8,
+    "stride too small",
+  );
 });
 
 test("heel strikes in front, toe pushes off behind, and the pelvis sways over the supporting leg", () => {
@@ -67,7 +82,10 @@ test("heel strikes in front, toe pushes off behind, and the pelvis sways over th
     // Near leg (index 1) supports while its knee is nearly straight.
     if (Math.abs(pose.sway) > 0.5) {
       const support = pose.sway > 0 ? 1 : 0;
-      assert.ok(pose.legs[support].knee < 0.2, `pelvis shifts over a swinging leg at ${phase}`);
+      assert.ok(
+        pose.legs[support].knee < 0.2,
+        `pelvis shifts over a swinging leg at ${phase}`,
+      );
     }
   }
   assert.ok(heel > 4 && toe > 4, "no heel strike or push-off");

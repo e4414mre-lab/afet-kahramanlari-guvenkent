@@ -77,9 +77,7 @@ function arm(phase: number, amount: number, rest: number): ArmPose {
 /** Height of a leg's sole below the hip for a given pose. */
 export function soleDepth(p: LegPose) {
   return (
-    RIG.thigh * Math.cos(p.hip) +
-    RIG.shin * Math.cos(p.hip + p.knee) +
-    RIG.sole
+    RIG.thigh * Math.cos(p.hip) + RIG.shin * Math.cos(p.hip + p.knee) + RIG.sole
   );
 }
 

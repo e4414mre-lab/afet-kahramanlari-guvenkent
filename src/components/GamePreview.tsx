@@ -27,6 +27,7 @@ import { TownHallScene } from "../game/TownHallScene";
 import { GameSession, SAFETY, type GameStatus } from "../game/story";
 import type { AdventureScene } from "../game/AdventureScene";
 import type { Settings } from "../lib/settings";
+import { gameAudio } from "../game/audio/gameAudio";
 
 declare global {
   interface Window {
@@ -135,6 +136,24 @@ export function GamePreview({
       scenes.current.forEach((scene) => scene.configure());
     }
   }, [settings, paused, regionsOpen]);
+  // Chapter 1 sound follows the same settings and pause state as the game.
+  useEffect(() => {
+    gameAudio.configure(settings, paused || regionsOpen);
+  }, [settings, paused, regionsOpen]);
+  useEffect(() => {
+    gameAudio.enterScene(status.scene);
+  }, [status.scene]);
+  const lastQuest = useRef(status.quest);
+  useEffect(() => {
+    gameAudio.questChanged(lastQuest.current, status.quest);
+    lastQuest.current = status.quest;
+  }, [status.quest]);
+  const page = status.dialogue
+    ? (status.dialogue.pages[status.dialogue.index] ?? null)
+    : null;
+  useEffect(() => {
+    gameAudio.page(page);
+  }, [page]);
   const direction =
     (x: number, y: number) => (e: React.PointerEvent<HTMLButtonElement>) => {
       e.preventDefault();

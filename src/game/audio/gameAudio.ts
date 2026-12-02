@@ -1,0 +1,463 @@
+/**
+ * Chapter 1 sound: recorded or browser-read voice lines, synthesized effects and ambience.
+ * Effects and ambience are generated with Web Audio, so they need no files. Everything follows
+ * the player's settings, stays silent while the game is paused, and never blocks the game:
+ * written dialogue always remains on screen.
+ */
+import { DEFAULT_SETTINGS, type Settings } from "../../lib/settings";
+import type { SceneId, StoryQuest } from "../story";
+import {
+  chapter1Line,
+  clipPath,
+  type Speaker,
+  type VoiceLine,
+} from "./chapter1Lines";
+
+const CHAPTER1: readonly SceneId[] = ["CitySquare", "TownHall"];
+const INTRO: Partial<Record<SceneId, string>> = {
+  CitySquare:
+    "AFİ: Belediye kapısından başlayalım. Zemine dokunarak da yürüyebilirsin.",
+  TownHall:
+    "AFİ: Nesnelere dokunarak yaklaşabilir veya E / Enter ile inceleyebilirsin.",
+};
+const QUEST_ORDER: readonly StoryQuest[] = [
+  "notStarted",
+  "speakToMayor",
+  "inspectCertificate",
+  "reviewCityPlan",
+  "goToSchool",
+];
+/** Browser-voice fallback shaping per speaker. */
+const TTS: Record<Speaker, { pitch: number; rate: number }> = {
+  afi: { pitch: 1.3, rate: 1.02 },
+  mayor: { pitch: 0.85, rate: 0.92 },
+  narrator: { pitch: 1, rate: 0.9 },
+};
+
+class GameAudio {
+  private ctx?: AudioContext;
+  private sfx?: GainNode;
+  private amb?: GainNode;
+  private noise?: AudioBuffer;
+  private settings: Settings = { ...DEFAULT_SETTINGS };
+  private paused = false;
+  private scene: SceneId | null = null;
+  private visited = new Set<SceneId>();
+  private ambienceNodes: AudioScheduledSourceNode[] = [];
+  private ambienceTimer?: ReturnType<typeof setTimeout>;
+  private ambienceScene: SceneId | null = null;
+  private voice?: HTMLAudioElement;
+  private missing = new Set<string>();
+  private pendingLine?: string;
+  private voiceTimer?: ReturnType<typeof setTimeout>;
+  private lastPage = "";
+
+  constructor() {
+    if (typeof window === "undefined") return;
+    const unlock = () => this.unlock();
+    window.addEventListener("pointerdown", unlock, { passive: true });
+    window.addEventListener("keydown", unlock);
+  }
+
+  /** Browsers only allow sound after a user gesture; the first tap or key press opens it. */
+  private unlock() {
+    if (!this.ctx) {
+      const Ctor =
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (!Ctor) return;
+      this.ctx = new Ctor();
+      this.sfx = this.ctx.createGain();
+      this.amb = this.ctx.createGain();
+      this.sfx.connect(this.ctx.destination);
+      this.amb.connect(this.ctx.destination);
+      const length = this.ctx.sampleRate * 2;
+      this.noise = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+      const data = this.noise.getChannelData(0);
+      for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+      this.apply();
+    }
+    if (this.ctx.state === "suspended") void this.ctx.resume();
+    if (this.pendingLine) {
+      const page = this.pendingLine;
+      this.pendingLine = undefined;
+      this.speak(page);
+    }
+    if (!this.ambienceNodes.length) this.startAmbience();
+  }
+
+  configure(settings: Settings, paused: boolean) {
+    this.settings = settings;
+    this.paused = paused;
+    this.apply();
+  }
+
+  private apply() {
+    if (!this.settings.voice || this.paused) this.stopVoice();
+    if (!this.ctx || !this.sfx || !this.amb) return;
+    const t = this.ctx.currentTime;
+    this.sfx.gain.setTargetAtTime(
+      this.settings.effects && !this.paused ? 0.55 : 0,
+      t,
+      0.05,
+    );
+    const ambient = this.settings.ambience && !this.paused && this.inChapter1();
+    this.amb.gain.setTargetAtTime(ambient ? 1 : 0, t, 0.3);
+    if (ambient && this.ambienceScene !== this.scene) this.startAmbience();
+  }
+
+  private inChapter1() {
+    return this.scene !== null && CHAPTER1.includes(this.scene);
+  }
+
+  enterScene(scene: SceneId) {
+    const previous = this.scene;
+    if (previous === scene) return;
+    // Stop chapter-1 speech while still in the old scene, so later chapters' own narration is untouched.
+    this.stopVoice();
+    this.scene = scene;
+    if (previous) this.door();
+    this.lastPage = "";
+    this.startAmbience();
+    this.apply();
+    const intro = INTRO[scene];
+    if (intro && !this.visited.has(scene)) {
+      this.visited.add(scene);
+      // Let the door and fade-in finish before the guide speaks.
+      clearTimeout(this.voiceTimer);
+      this.voiceTimer = setTimeout(
+        () => this.speak(intro),
+        previous ? 700 : 400,
+      );
+    }
+  }
+
+  questChanged(from: StoryQuest, to: StoryQuest) {
+    if (QUEST_ORDER.indexOf(to) <= QUEST_ORDER.indexOf(from)) return;
+    if (from === "inspectCertificate") this.stamp();
+    else if (from === "reviewCityPlan") this.paper(0.5);
+    this.chime();
+  }
+
+  /** Called whenever the visible dialogue page changes (null when it closes). */
+  page(text: string | null) {
+    // "No dialogue" while none was open is not a close; it must not cancel the arrival line.
+    if ((text ?? "") === this.lastPage) return;
+    const advanced = this.lastPage !== "" && text !== null;
+    this.lastPage = text ?? "";
+    if (text === null) {
+      this.stopVoice();
+      this.click(0.8);
+      return;
+    }
+    if (advanced) this.click(1);
+    const line = chapter1Line(text);
+    if (!line || !this.inChapter1()) return;
+    if (
+      line.id === "certificate-offer" ||
+      line.id === "plan-route" ||
+      line.id.startsWith("journal-")
+    )
+      this.paper(0.9);
+    if (line.speaker === "afi") this.chirp();
+    clearTimeout(this.voiceTimer);
+    this.voiceTimer = setTimeout(
+      () => this.speak(text),
+      line.speaker === "afi" ? 260 : 120,
+    );
+  }
+
+  // ---------- Voice ----------
+
+  private speak(text: string) {
+    const line = chapter1Line(text);
+    if (!line || !this.settings.voice || this.paused || !this.inChapter1())
+      return;
+    if (!this.ctx) {
+      this.pendingLine = text;
+      return;
+    }
+    this.stopVoice();
+    const path = clipPath(line);
+    if (this.missing.has(path)) {
+      this.readAloud(line);
+      return;
+    }
+    const audio = new Audio(path);
+    audio.volume = line.speaker === "narrator" ? 0.8 : 0.9;
+    audio.addEventListener("error", () => {
+      this.missing.add(path);
+      if (this.voice === audio) this.readAloud(line);
+    });
+    this.voice = audio;
+    audio.play().catch(() => {
+      /* Blocked or missing: the error listener handles a missing file. */
+    });
+  }
+
+  private readAloud(line: VoiceLine) {
+    if (!("speechSynthesis" in window)) return;
+    const voices = window.speechSynthesis.getVoices();
+    const voice = voices.find((v) => v.lang.toLowerCase().startsWith("tr"));
+    if (!voice) return;
+    const u = new SpeechSynthesisUtterance(line.speak);
+    u.lang = "tr-TR";
+    u.voice = voice;
+    u.pitch = TTS[line.speaker].pitch;
+    u.rate = TTS[line.speaker].rate;
+    u.volume = 0.8;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  }
+
+  private stopVoice() {
+    clearTimeout(this.voiceTimer);
+    if (this.voice) {
+      this.voice.pause();
+      this.voice = undefined;
+    }
+    if (
+      typeof window !== "undefined" &&
+      "speechSynthesis" in window &&
+      this.inChapter1()
+    )
+      window.speechSynthesis.cancel();
+  }
+
+  // ---------- Effects ----------
+
+  private ready() {
+    return this.ctx &&
+      this.sfx &&
+      this.noise &&
+      this.settings.effects &&
+      !this.paused
+      ? { ctx: this.ctx, out: this.sfx, noise: this.noise }
+      : undefined;
+  }
+
+  private burst(
+    out: AudioNode,
+    at: number,
+    filter: BiquadFilterType,
+    freq: number,
+    q: number,
+    peak: number,
+    decay: number,
+  ) {
+    const ctx = this.ctx as AudioContext,
+      noise = this.noise as AudioBuffer;
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    const f = ctx.createBiquadFilter();
+    f.type = filter;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(peak, at + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + decay);
+    src.connect(f).connect(g).connect(out);
+    src.start(at, Math.random() * 1.5, decay + 0.05);
+  }
+
+  private tone(
+    out: AudioNode,
+    at: number,
+    type: OscillatorType,
+    from: number,
+    to: number,
+    peak: number,
+    length: number,
+  ) {
+    const ctx = this.ctx as AudioContext;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(from, at);
+    o.frequency.exponentialRampToValueAtTime(to, at + length * 0.8);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(peak, at + Math.min(0.02, length / 4));
+    g.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    o.connect(g).connect(out);
+    o.start(at);
+    o.stop(at + length + 0.05);
+  }
+
+  /** A soft step: stone in the square, wooden floor indoors. */
+  footstep() {
+    const r = this.ready();
+    if (!r) return;
+    const t = r.ctx.currentTime;
+    const indoor =
+      this.scene === "TownHall" ||
+      this.scene === "SchoolClassroom" ||
+      this.scene === "Home";
+    const v = 0.75 + Math.random() * 0.25;
+    this.burst(
+      r.out,
+      t,
+      "bandpass",
+      (indoor ? 700 : 1500) * (0.9 + Math.random() * 0.2),
+      1.1,
+      0.2 * v,
+      0.075,
+    );
+    this.tone(r.out, t, "sine", indoor ? 150 : 110, 70, 0.16 * v, 0.09);
+  }
+
+  click(level: number) {
+    const r = this.ready();
+    if (!r) return;
+    this.tone(r.out, r.ctx.currentTime, "sine", 1100, 900, 0.07 * level, 0.06);
+  }
+
+  private chirp() {
+    const r = this.ready();
+    if (!r) return;
+    const t = r.ctx.currentTime;
+    this.tone(r.out, t, "triangle", 880, 1320, 0.08, 0.09);
+    this.tone(r.out, t + 0.1, "triangle", 1175, 1760, 0.07, 0.1);
+  }
+
+  private chime() {
+    const r = this.ready();
+    if (!r) return;
+    const t = r.ctx.currentTime + 0.05;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+      this.tone(r.out, t + i * 0.09, "triangle", f, f, 0.09, 0.55),
+    );
+  }
+
+  private paper(level: number) {
+    const r = this.ready();
+    if (!r) return;
+    const t = r.ctx.currentTime;
+    for (let i = 0; i < 4; i++)
+      this.burst(
+        r.out,
+        t + i * 0.045 + Math.random() * 0.02,
+        "highpass",
+        2500 + Math.random() * 2000,
+        0.7,
+        0.09 * level,
+        0.08,
+      );
+  }
+
+  private stamp() {
+    const r = this.ready();
+    if (!r) return;
+    const t = r.ctx.currentTime;
+    this.tone(r.out, t, "sine", 160, 55, 0.35, 0.18);
+    this.burst(r.out, t, "lowpass", 900, 0.8, 0.25, 0.08);
+  }
+
+  private door() {
+    const r = this.ready();
+    if (!r) return;
+    const t = r.ctx.currentTime;
+    this.burst(r.out, t, "bandpass", 500, 0.6, 0.12, 0.35);
+    this.tone(r.out, t + 0.22, "sine", 120, 60, 0.28, 0.2);
+    this.burst(r.out, t + 0.22, "lowpass", 700, 0.7, 0.18, 0.09);
+  }
+
+  // ---------- Ambience ----------
+
+  private stopAmbience() {
+    clearTimeout(this.ambienceTimer);
+    for (const n of this.ambienceNodes) {
+      try {
+        n.stop();
+      } catch {
+        /* already stopped */
+      }
+    }
+    this.ambienceNodes = [];
+    this.ambienceScene = null;
+  }
+
+  private loop(
+    filter: BiquadFilterType,
+    freq: number,
+    q: number,
+    level: number,
+  ) {
+    const ctx = this.ctx as AudioContext;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise as AudioBuffer;
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = filter;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.value = level;
+    src
+      .connect(f)
+      .connect(g)
+      .connect(this.amb as GainNode);
+    src.start();
+    this.ambienceNodes.push(src);
+    return g;
+  }
+
+  private startAmbience() {
+    if (!this.ctx || !this.amb || !this.noise) return;
+    if (this.ambienceScene === this.scene && this.ambienceNodes.length) return;
+    this.stopAmbience();
+    if (!this.inChapter1()) return;
+    this.ambienceScene = this.scene;
+    const ctx = this.ctx;
+    if (this.scene === "CitySquare") {
+      this.loop("lowpass", 380, 0.5, 0.05); // breeze and distant town murmur
+      const fountain = this.loop("bandpass", 2600, 0.6, 0.016);
+      const lfo = ctx.createOscillator();
+      const depth = ctx.createGain();
+      lfo.frequency.value = 0.27;
+      depth.gain.value = 0.006;
+      lfo.connect(depth).connect(fountain.gain);
+      lfo.start();
+      this.ambienceNodes.push(lfo);
+      const birds = () => {
+        if (this.ambienceScene !== "CitySquare") return;
+        const t = ctx.currentTime;
+        const base = 2600 + Math.random() * 1400;
+        const notes = 2 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < notes; i++)
+          this.tone(
+            this.amb as GainNode,
+            t + i * 0.13,
+            "sine",
+            base,
+            base * 1.35,
+            0.025,
+            0.09,
+          );
+        this.ambienceTimer = setTimeout(birds, 2500 + Math.random() * 5000);
+      };
+      this.ambienceTimer = setTimeout(birds, 1500);
+    } else {
+      this.loop("lowpass", 240, 0.5, 0.03); // quiet room tone
+      let tock = false;
+      const clock = () => {
+        if (this.ambienceScene !== "TownHall") return;
+        this.burst(
+          this.amb as GainNode,
+          ctx.currentTime,
+          "bandpass",
+          tock ? 2200 : 2900,
+          4,
+          0.035,
+          0.03,
+        );
+        tock = !tock;
+        this.ambienceTimer = setTimeout(clock, 1000);
+      };
+      this.ambienceTimer = setTimeout(clock, 600);
+    }
+  }
+}
+
+export const gameAudio = new GameAudio();
