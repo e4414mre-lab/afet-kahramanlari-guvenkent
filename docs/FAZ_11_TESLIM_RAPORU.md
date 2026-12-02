@@ -155,8 +155,14 @@ sınıf içi doğrulama politikası tamamlanmalıdır. Bu prototip bunların yer
 - `202610260002_assessment.sql`: özel seçici, cevapsız sorular, puanlayıcı, final ve öğretmen raporu.
 - `202610260003_bank.sql`: değişmez v1.1 bankası; aynı sürümün farklı içeriği reddedilir.
 - `202610260004_api_limits_history.sql`: kalıcı API oran sınırı ve öğrenci deneme özeti.
+- `202610260005_committed_rate_limits.sql`: başarısız işlemde geri alınmayan kota sayacı,
+  alt kota reddinde korunan global sayaç, beklenen hataları `errorCode` ile döndüren
+  öğretmen RPC sarmalayıcıları ve öğretmene kapatılan `join_token_hash`/`seed` sütunları.
 
-Migration'lar transaction içindedir, yeniden uygulanabilir. Önceden bilinmeyen
+Migration'lar transaction içindedir ve sırayla 001 → 005 uygulanır. 005 sonunda
+`schema_version` tablosuna 5 yazar ve kendisi yeniden çalıştırılabilir. 005'ten sonra
+001, 002 ve 004 yeniden çalıştırılmayı reddeder; aksi hâlde 005'in fonksiyon ve sütun
+izinlerini sessizce geri alırlardı. 003 (soru bankası) değişmezdir, tekrar zararsızdır. Önceden bilinmeyen
 `guvenkent` şeması veya `gk_*` API çakışması durdurulur. Yine de gerçek projenin
 mevcut şeması hiç incelenmedi: **kurulu projede çakışma ve yedek kontrolü staging'de
 zorunludur**. Kurulu `pgcrypto` uzantısının `extensions` şemasındaki konumu da
@@ -189,6 +195,11 @@ gateway/WAF ve gerçek Auth dağıtımı için ayrıca canlı güvenlik inceleme
 ## Test sonuçları
 
 - `npm run build`: başarılı; mevcut büyük Phaser paket uyarısı sürüyor.
+- Güncel durum (2 Aralık 2026): Node testleri **72/72**, gerçek PostgreSQL güvenlik
+  kontrolleri **32/32**. 32. kontrol, migration'ların yeniden çalıştırılmasında 005'in
+  geri alınmadığını doğrular. Bu oturumdaki 32 kontrol PostgreSQL **16.15** üzerinde
+  koştu (PG17 imajı ortamda indirilemedi); önceki 31 kontrol PG17'de geçmişti.
+  Aşağıdaki 65/28 sayıları ilk FAZ 11 teslimine aittir.
 - Otomatik TypeScript/Node testleri **65/65** başarılı. Önceki saf oyun/final
   testleri ve yeni alan/kimlik/anahtar/sıralama kontrolleri geçti; seçici 10.000
   tohumla doğrulanıyor.

@@ -12,8 +12,9 @@ Node alıştırma sunucusunu da başlatır; yalnız statik `dist` sunmak final
 puanlaması sağlamaz. Gerçek sınıf finali Supabase Edge/PostgreSQL bağlantısını
 bekler. Kurulum artık `npm ci` ile kilit dosyasından tekrar üretilebilir.
 
-[Güncel teslim, 65 otomatik test, 28 gerçek PostgreSQL güvenlik kontrolü ve
-27 görüntü](docs/FAZ_11_TESLIM_RAPORU.md). Önceki bölümlerdeki “henüz yok”
+[Güncel teslim, 72 otomatik Node testi, 32 gerçek PostgreSQL güvenlik kontrolü ve
+27 görüntü](docs/FAZ_11_TESLIM_RAPORU.md). Migration'lar sırayla 001 → 005 uygulanır;
+005 uygulandıktan sonra 001, 002 ve 004 yeniden çalıştırılmayı reddeder. Önceki bölümlerdeki “henüz yok”
 ifadeleri ilgili eski fazların tarihsel durumudur; güncel kapsam için bu raporu okuyun.
 
 5. sınıf öğrencileri için React + TypeScript + Phaser ile geliştirilen
@@ -24,10 +25,10 @@ Dere Mahallesi, Çamlık Ormanı, Yamaç Mahallesi ve Karlıtepe prototipi.
 
 ## Başlangıç
 
-Node 24 ve npm 11 ile doğrulanmıştır. Repoda kilit dosyası henüz yoktur.
+Node 24 ve npm 11 ile doğrulanmıştır. Kurulum kilit dosyasından yapılır.
 
 ```sh
-npm install --package-lock=false
+npm ci
 npm run dev
 ```
 

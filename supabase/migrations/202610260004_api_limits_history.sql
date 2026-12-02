@@ -1,4 +1,6 @@
 begin;
+-- Refuse to re-run after 005: this file would restore the pre-005 grants and functions.
+do $$ begin if exists(select 1 from guvenkent.schema_version where version<>1) then raise exception 'Guvenkent migration 004 is superseded by a later revision; do not re-run it';end if;end $$;
 create or replace function public.gk_api_throttle(p_scope text) returns boolean language plpgsql security definer set search_path=pg_catalog as $$begin
  perform guvenkent.throttle('edge-global',600);
  if p_scope='join' then perform guvenkent.throttle('edge-join',60);

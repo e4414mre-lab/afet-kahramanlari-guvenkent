@@ -1,4 +1,6 @@
 begin;
+-- Refuse to re-run after 005: this file would restore the pre-005 grants and functions.
+do $$ begin if exists(select 1 from guvenkent.schema_version where version<>1) then raise exception 'Guvenkent migration 002 is superseded by a later revision; do not re-run it';end if;end $$;
 create or replace function guvenkent.public_question(q jsonb,p_seed text,p_feedback boolean default false) returns jsonb language sql immutable set search_path=pg_catalog as $$
  select jsonb_build_object('id',q->>'id','type',q->>'type','hazard',q->>'hazard','difficulty',q->>'difficulty','points',20,'explanation',case when p_feedback then q->>'explanation' else '' end) ||
  case q->>'type'

@@ -1,5 +1,5 @@
 """Real PostgreSQL security/transaction tests, isolated Docker DB; no live Supabase claim."""
-import subprocess,json,uuid,hashlib
+import subprocess,json,uuid,hashlib,os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 CONTAINER='guvenkent-phase11-db';results=[]
@@ -130,5 +130,22 @@ assert call('gk_create_class',['Valid label'],'authenticated',B)=={'errorCode':4
 check('failed teacher mutation consumes quota across direct RPC calls',lambda:None)
 call('gk_manage_class',[ca['id'],'delete'],'authenticated',A);assert sql('select count(*) from guvenkent.students where class_id='+lit(ca['id'])+';')=='0'
 check('class deletion cascades private student records',lambda:None)
-Path('/workspace/teacher-validation/database-results.json').write_text(json.dumps({'result':'PASS','engine':'Real PostgreSQL 17 Docker, isolated synthetic fixture; not Supabase Auth integration','checks':results},ensure_ascii=False,indent=2)+'\n')
+def migrate(name,fail):
+ r=subprocess.run(['docker','exec','-i',CONTAINER,'psql','-U','postgres','-q','-v','ON_ERROR_STOP=1'],input=Path('supabase/migrations/'+name).read_text(),text=True,capture_output=True)
+ assert (r.returncode!=0)==fail,(name,r.stderr[-400:])
+def reapply_keeps_revision_5():
+ # A repeated manual SQL Editor run must not restore pre-005 functions or column grants.
+ for name in ['202610260001_guvenkent.sql','202610260002_assessment.sql','202610260004_api_limits_history.sql']:migrate(name,True)
+ for name in ['202610260003_bank.sql','202610260005_committed_rate_limits.sql']:migrate(name,False)
+ assert sql("select string_agg(version::text,',' order by version) from guvenkent.schema_version;")=='1,5'
+ assert sql("select position('consume_rate_limit' in pg_get_functiondef('public.gk_api_throttle(text)'::regprocedure))>0 and position('errorCode' in pg_get_functiondef('public.gk_create_class(text)'::regprocedure))>0 and position('errorCode' in pg_get_functiondef('public.gk_manage_class(uuid,text)'::regprocedure))>0;")=='t'
+ assert sql("select has_column_privilege('authenticated','guvenkent.classes','join_token_hash','select') or has_column_privilege('authenticated','guvenkent.assessment_attempts','seed','select') or has_function_privilege('service_role','guvenkent.gk_manage_class(uuid,text)','execute');")=='f'
+ sql(f"update guvenkent.rate_limits set hits=30, minute=date_trunc('minute',clock_timestamp()) where bucket='teacher-request:{B}';")
+ assert call('gk_create_class',['Valid label'],'authenticated',B)=={'errorCode':429}
+ sql("update guvenkent.rate_limits set hits=0, minute=date_trunc('minute',clock_timestamp()) where bucket='edge-global';")
+ sql("update guvenkent.rate_limits set hits=60, minute=date_trunc('minute',clock_timestamp()) where bucket='edge-join';")
+ assert call('gk_api_throttle',['join']) is False
+check('re-running 001/002/004 after 005 is refused; 003 and 005 re-run without downgrade',reapply_keeps_revision_5)
+out=Path(os.environ.get('GUVENKENT_DB_RESULTS','/workspace/teacher-validation/database-results.json'));out.parent.mkdir(parents=True,exist_ok=True)
+out.write_text(json.dumps({'result':'PASS','engine':'Real PostgreSQL 17 Docker, isolated synthetic fixture; not Supabase Auth integration','checks':results},ensure_ascii=False,indent=2)+'\n')
 print('PASS '+str(len(results))+' database security checks')

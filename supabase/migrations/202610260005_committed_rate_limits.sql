@@ -1,7 +1,15 @@
 begin;
 
+-- Re-runnable: converges to the same state on a second run. Revision 5 is recorded at the end;
+-- 001, 002 and 004 refuse to run again afterwards because they would undo this file.
+do $$ begin
+  if exists(select 1 from guvenkent.schema_version where version not in (1, 5)) then
+    raise exception 'Unexpected Guvenkent schema revision';
+  end if;
+end $$;
+
 -- Admission decisions return normally so denied requests can commit their counters.
-create function guvenkent.consume_rate_limit(p_bucket text, p_limit integer, p_minute timestamptz)
+create or replace function guvenkent.consume_rate_limit(p_bucket text, p_limit integer, p_minute timestamptz)
 returns boolean language sql set search_path = pg_catalog as $$
   insert into guvenkent.rate_limits as r (bucket, minute, hits)
   values (p_bucket, p_minute, 1)
@@ -22,7 +30,7 @@ begin
 end;
 $$;
 
-create index rate_limits_minute_idx on guvenkent.rate_limits (minute);
+create index if not exists rate_limits_minute_idx on guvenkent.rate_limits (minute);
 
 create or replace function public.gk_api_throttle(p_scope text)
 returns boolean language plpgsql security definer set search_path = pg_catalog as $$
@@ -50,12 +58,19 @@ end;
 $$;
 
 -- Keep the existing authorization and mutation logic behind private entry points.
-alter function public.gk_create_class(text) set schema guvenkent;
-alter function public.gk_manage_class(uuid,text) set schema guvenkent;
+-- Move once; on a re-run the public names already hold the wrappers replaced below.
+do $$ begin
+  if to_regprocedure('guvenkent.gk_create_class(text)') is null then
+    alter function public.gk_create_class(text) set schema guvenkent;
+  end if;
+  if to_regprocedure('guvenkent.gk_manage_class(uuid,text)') is null then
+    alter function public.gk_manage_class(uuid,text) set schema guvenkent;
+  end if;
+end $$;
 revoke all on function guvenkent.gk_create_class(text), guvenkent.gk_manage_class(uuid,text)
   from public, anon, authenticated, service_role;
 
-create function public.gk_create_class(p_label text)
+create or replace function public.gk_create_class(p_label text)
 returns jsonb language plpgsql security definer set search_path = pg_catalog as $$
 declare
   teacher uuid := guvenkent.require_teacher();
@@ -76,7 +91,7 @@ begin
 end;
 $$;
 
-create function public.gk_manage_class(p_class uuid, p_action text)
+create or replace function public.gk_manage_class(p_class uuid, p_action text)
 returns jsonb language plpgsql security definer set search_path = pg_catalog as $$
 declare
   teacher uuid := guvenkent.require_teacher();
@@ -116,5 +131,7 @@ grant select (id, teacher_id, label, join_enabled, join_expires_at, created_at, 
   on guvenkent.classes to authenticated;
 grant select (id, student_id, question_bank_version, started_at, finished_at, final_score, status)
   on guvenkent.assessment_attempts to authenticated;
+
+insert into guvenkent.schema_version values (5) on conflict do nothing;
 
 commit;
