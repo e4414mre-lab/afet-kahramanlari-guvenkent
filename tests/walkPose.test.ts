@@ -49,6 +49,31 @@ test("legs alternate and each arm swings against the leg on its side", () => {
   assert.ok(Math.max(...strides) - Math.min(...strides) > 0.8, "stride too small");
 });
 
+test("heel strikes in front, toe pushes off behind, and the pelvis sways over the supporting leg", () => {
+  let heel = 0,
+    toe = 0;
+  for (const phase of phases) {
+    const pose = walkPose(phase, 1);
+    for (const l of pose.legs) {
+      if (l.foot < -0.05) {
+        heel++;
+        assert.ok(l.hip < 0, "toe lifts while the leg is behind");
+      }
+      if (l.foot > 0.05) {
+        toe++;
+        assert.ok(l.hip > 0, "heel lifts while the leg is in front");
+      }
+    }
+    // Near leg (index 1) supports while its knee is nearly straight.
+    if (Math.abs(pose.sway) > 0.5) {
+      const support = pose.sway > 0 ? 1 : 0;
+      assert.ok(pose.legs[support].knee < 0.2, `pelvis shifts over a swinging leg at ${phase}`);
+    }
+  }
+  assert.ok(heel > 4 && toe > 4, "no heel strike or push-off");
+  assert.ok(Math.abs(walkPose(0, 0).sway) < 1e-12);
+});
+
 test("cycle advances with distance and wraps", () => {
   assert.equal(advancePhase(0, 0), 0);
   assert.ok(Math.abs(advancePhase(0, RIG.cycle / 4) - Math.PI / 2) < 1e-9);

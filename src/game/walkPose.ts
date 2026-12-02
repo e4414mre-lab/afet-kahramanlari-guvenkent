@@ -1,8 +1,8 @@
 /**
  * Pure walk-cycle kinematics for Çağrı's jointed rig (no Phaser import, so it is unit-testable).
- * Units are world pixels; the rig stands on y = 0 and is about 99 px tall.
- * Rotations are Phaser radians (positive = clockwise). The rig faces +x; forward swing is negative.
- * Index 0 = far side (−x, drawn behind the torso), index 1 = near side (+x, drawn in front).
+ * Angles describe the legs and arms in the walking (sagittal) plane: 0 hangs straight down,
+ * negative swings forward. The rig projects them onto the screen for side, front and back views.
+ * Index 0 = far/left side, index 1 = near/right side.
  */
 export const RIG = {
   hipY: -46.5,
@@ -14,13 +14,19 @@ export const RIG = {
   shoulderX: [-10.6, 10.6],
   upperArm: 12.5,
   forearm: 11,
-  /** World distance covered by one full cycle (two steps). */
-  cycle: 104,
+  /**
+   * World distance covered by one full cycle (two steps). The game moves fast for a walk,
+   * so a long cycle keeps the cadence near a brisk three steps per second.
+   */
+  cycle: 150,
 } as const;
 
 export interface LegPose {
+  /** Thigh angle (negative = forward). */
   hip: number;
+  /** Knee flexion relative to the thigh. */
   knee: number;
+  /** Shoe pitch relative to the ground: negative = toe up (heel strike), positive = heel up (push-off). */
   foot: number;
 }
 export interface ArmPose {
@@ -28,31 +34,47 @@ export interface ArmPose {
   elbow: number;
 }
 export interface WalkPose {
-  /** Vertical body offset that keeps the lowest sole on the ground. */
+  /** Vertical body offset that keeps the lowest sole on the ground (y grows downward). */
   bodyY: number;
   lean: number;
+  /** Sideways pelvis shift toward the supporting leg, in pixels (visible from front/back). */
+  sway: number;
   legs: [LegPose, LegPose];
   arms: [ArmPose, ArmPose];
 }
 
-const THIGH_SWING = 0.5;
-const KNEE_BEND = 0.85;
-const ARM_SWING = 0.48;
+const THIGH_FORWARD = 0.46;
+const THIGH_BACK = 0.38;
+const KNEE_SWING = 0.95;
+const KNEE_STANCE = 0.12;
+const ARM_SWING = 0.42;
 
 function leg(phase: number, amount: number): LegPose {
-  const hip = -THIGH_SWING * Math.sin(phase) * amount;
-  // The knee folds while the leg swings forward (cos > 0) and straightens for the stance.
-  const knee = (KNEE_BEND * Math.max(0, Math.cos(phase)) + 0.05) * amount;
-  return { hip, knee, foot: -(hip + knee) * 0.85 };
+  const s = Math.sin(phase),
+    c = Math.cos(phase);
+  // Real gait reaches further forward than back.
+  const hip = -(s > 0 ? THIGH_FORWARD : THIGH_BACK) * s * amount;
+  // Swing phase (cos > 0) folds the knee to clear the ground; the stance knee only softens
+  // just after heel strike to absorb the load.
+  const knee =
+    (KNEE_SWING * Math.max(0, c) ** 1.4 +
+      KNEE_STANCE * Math.max(0, -c) * Math.max(0, s)) *
+    amount;
+  const foot =
+    (-0.32 * Math.max(0, s) * Math.max(0, -c) +
+      0.55 * Math.max(0, -s) * Math.max(0, c)) *
+    amount;
+  return { hip, knee, foot };
 }
 
 function arm(phase: number, amount: number, rest: number): ArmPose {
   const shoulder = rest + ARM_SWING * Math.sin(phase) * amount;
-  const forward = Math.max(0, -Math.sin(phase));
-  return { shoulder, elbow: -(0.16 + 0.42 * forward * amount) };
+  // The forearm trails the upper arm slightly and folds most at the front of the swing.
+  const forward = Math.max(0, -Math.sin(phase - 0.45));
+  return { shoulder, elbow: -(0.14 + 0.45 * forward * amount) };
 }
 
-/** Lowest point of a leg's sole, relative to the hip, for a given pose. */
+/** Height of a leg's sole below the hip for a given pose. */
 export function soleDepth(p: LegPose) {
   return (
     RIG.thigh * Math.cos(p.hip) +
@@ -74,7 +96,14 @@ export function walkPose(phase: number, amount: number): WalkPose {
     arm(phase, a, -0.07),
   ];
   const lowest = Math.max(soleDepth(legs[0]), soleDepth(legs[1]));
-  return { bodyY: -(RIG.hipY + lowest), lean: 0.05 * a, legs, arms };
+  return {
+    bodyY: -(RIG.hipY + lowest),
+    lean: 0.045 * a,
+    // The near (+x) leg supports while cos(phase) < 0, so the pelvis shifts toward +x then.
+    sway: -1.3 * Math.cos(phase) * a,
+    legs,
+    arms,
+  };
 }
 
 /** Advances the cycle by the distance moved this frame. */
