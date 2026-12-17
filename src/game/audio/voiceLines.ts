@@ -1,11 +1,18 @@
 /** One lookup over every voiced chapter, keyed by the exact on-screen text. */
 import { CHAPTER1_LINES, type VoiceLine } from "./chapter1Lines.ts";
 import { CHAPTER2_LINES } from "./chapter2Lines.ts";
+import { chapter3Lines } from "./chapter3Lines.ts";
 
 export { clipPath, type Speaker, type VoiceLine } from "./chapter1Lines.ts";
+
+const EARLIER = [...CHAPTER1_LINES, ...CHAPTER2_LINES];
+/** Chapter 3 skips texts an earlier chapter already voices and reuses that clip. */
+export const CHAPTER3_LINES: readonly VoiceLine[] = chapter3Lines(
+  new Set(EARLIER.map((l) => l.text)),
+);
 export const VOICE_LINES: readonly VoiceLine[] = [
-  ...CHAPTER1_LINES,
-  ...CHAPTER2_LINES,
+  ...EARLIER,
+  ...CHAPTER3_LINES,
 ];
 
 const BY_TEXT = new Map(VOICE_LINES.map((l) => [l.text, l]));

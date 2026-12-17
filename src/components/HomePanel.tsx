@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { GameSession, GameStatus } from "../game/story";
 import { HOME_ITEMS, HOME_SAFETY } from "../game/homeFlow";
+import { gameAudio } from "../game/audio/gameAudio";
+import { HOME_TEXT } from "../game/audio/chapter3Lines";
 export function HomePanel({
   session,
   status,
@@ -34,6 +36,33 @@ export function HomePanel({
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [session, flow, onFocus]);
+  // Chapter 3 sound: read what the panel shows, in order; the music steps aside while it shakes.
+  const walkingOut = h.phase === "afterShaking" && h.evacuation;
+  const voiced = !active
+    ? walkingOut && h.feedback
+      ? [h.feedback]
+      : []
+    : [
+        ...(item
+          ? [
+              item.detail,
+              ...(state === "unseen"
+                ? [item.risk ? HOME_TEXT.riskQuestion : HOME_TEXT.safeQuestion]
+                : []),
+            ]
+          : []),
+        ...(h.phase === "homeIntro" ? [HOME_TEXT.intro, HOME_SAFETY] : []),
+        ...(h.readyOpen ? [HOME_TEXT.ready] : []),
+        ...(h.phase === "shaking" && !h.protected ? [HOME_TEXT.quake] : []),
+        ...(h.feedback ? [h.feedback] : []),
+        ...(h.phase === "completed" ? [HOME_TEXT.call112] : []),
+      ];
+  const voicedKey = voiced.join("\n");
+  const shaking = active && h.phase === "shaking";
+  useEffect(() => {
+    gameAudio.panel(voicedKey ? voicedKey.split("\n") : [], shaking);
+  }, [voicedKey, shaking]);
+  useEffect(() => () => gameAudio.panel([]), []);
   if (!active) return null;
   const act = (f: () => void) => {
     f();

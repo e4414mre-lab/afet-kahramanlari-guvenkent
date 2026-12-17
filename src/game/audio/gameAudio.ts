@@ -20,6 +20,8 @@ const CHAPTER1: readonly SceneId[] = [
   "CitySquare",
   "TownHall",
   "SchoolClassroom",
+  "Home",
+  "GatheringPoint",
 ];
 
 export type InspectionSound = {
@@ -46,6 +48,8 @@ const MUSIC: Partial<Record<SceneId, string>> = {
   CitySquare: "/assets/audio/music/square.mp3",
   TownHall: "/assets/audio/music/hall.mp3",
   SchoolClassroom: "/assets/audio/music/classroom.mp3",
+  Home: "/assets/audio/music/home.mp3",
+  GatheringPoint: "/assets/audio/music/home.mp3",
 };
 const MUSIC_LEVEL = 0.22;
 const MUSIC_UNDER_VOICE = 0.09;
@@ -79,6 +83,9 @@ class GameAudio {
   private inspected = "";
   private feedbackShown = "";
   private lastPage = "";
+  private panelTexts: string[] = [];
+  private tension = false;
+  private panelTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
     if (typeof window === "undefined") return;
@@ -149,6 +156,8 @@ class GameAudio {
     this.scene = scene;
     if (previous) this.door();
     this.lastPage = "";
+    this.panelTexts = [];
+    this.tension = false;
     this.startAmbience();
     this.apply();
     const intro = INTRO[scene];
@@ -236,6 +245,50 @@ class GameAudio {
       this.knock();
     else this.right();
     this.speak(state.feedback, ...(question && !state.retry ? [question] : []));
+  }
+
+  /**
+   * A panel's voiced texts in reading order (chapter 3 onwards). Texts that newly appear are read
+   * in order with a cue that fits them; an empty list means the panel closed.
+   * During `tension` (the drill's shaking) the music steps aside for the scene's own rumble.
+   */
+  panel(texts: string[], tension = false) {
+    // React runs a panel's effect before the game's scene effect; wait for enterScene to settle.
+    clearTimeout(this.panelTimer);
+    this.panelTimer = setTimeout(() => this.applyPanel(texts, tension), 0);
+  }
+
+  private applyPanel(texts: string[], tension: boolean) {
+    if (tension !== this.tension) {
+      this.tension = tension;
+      this.updateMusicLevel();
+    }
+    const fresh = texts.filter((t) => !this.panelTexts.includes(t));
+    const closed = this.panelTexts.length > 0 && texts.length === 0;
+    this.panelTexts = texts;
+    if (closed) {
+      if (this.lastPage === "") this.stopVoice();
+      return;
+    }
+    const lines = fresh.filter((t) => chapter1Line(t));
+    if (!lines.length) return;
+    const first = chapter1Line(lines[0]) as VoiceLine;
+    const id = first.id;
+    if (/-(wrong)/.test(id)) this.wrong();
+    else if (id.includes("-fix-")) this.knock();
+    else if (id.endsWith("-complete")) this.chime();
+    else if (/-(right|protect|evacuate)/.test(id)) this.right();
+    else this.click(1);
+    this.speak(lines[0], ...lines.slice(1));
+  }
+
+  private updateMusicLevel() {
+    if (!this.music) return;
+    this.fade(
+      this.music,
+      this.tension ? 0 : this.voice ? MUSIC_UNDER_VOICE : MUSIC_LEVEL,
+      this.tension ? 500 : 1500,
+    );
   }
 
   // ---------- Voice ----------
@@ -336,7 +389,7 @@ class GameAudio {
   }
 
   private fadeMusic(level: number) {
-    if (this.music) this.fade(this.music, level, 400);
+    if (this.music) this.fade(this.music, this.tension ? 0 : level, 400);
   }
 
   private updateMusic() {
@@ -595,18 +648,21 @@ class GameAudio {
     if (!this.inChapter1()) return;
     this.ambienceScene = this.scene;
     const ctx = this.ctx;
-    if (this.scene === "CitySquare") {
+    const outdoors = this.scene;
+    if (this.scene === "CitySquare" || this.scene === "GatheringPoint") {
       this.loop("lowpass", 380, 0.5, 0.05); // breeze and distant town murmur
-      const fountain = this.loop("bandpass", 2600, 0.6, 0.016);
-      const lfo = ctx.createOscillator();
-      const depth = ctx.createGain();
-      lfo.frequency.value = 0.27;
-      depth.gain.value = 0.006;
-      lfo.connect(depth).connect(fountain.gain);
-      lfo.start();
-      this.ambienceNodes.push(lfo);
+      if (this.scene === "CitySquare") {
+        const fountain = this.loop("bandpass", 2600, 0.6, 0.016);
+        const lfo = ctx.createOscillator();
+        const depth = ctx.createGain();
+        lfo.frequency.value = 0.27;
+        depth.gain.value = 0.006;
+        lfo.connect(depth).connect(fountain.gain);
+        lfo.start();
+        this.ambienceNodes.push(lfo);
+      } else this.loop("highpass", 5000, 0.4, 0.006); // leaves in the courtyard trees
       const birds = () => {
-        if (this.ambienceScene !== "CitySquare") return;
+        if (this.ambienceScene !== outdoors) return;
         const t = ctx.currentTime;
         const base = 2600 + Math.random() * 1400;
         const notes = 2 + Math.floor(Math.random() * 3);
@@ -623,6 +679,38 @@ class GameAudio {
         this.ambienceTimer = setTimeout(birds, 2500 + Math.random() * 5000);
       };
       this.ambienceTimer = setTimeout(birds, 1500);
+    } else if (this.scene === "Home") {
+      this.loop("lowpass", 200, 0.5, 0.028); // quiet flat
+      // The refrigerator's soft hum in the next room.
+      const hum = ctx.createOscillator();
+      const humGain = ctx.createGain();
+      hum.frequency.value = 100;
+      humGain.gain.value = 0.004;
+      hum.connect(humGain).connect(this.amb as GainNode);
+      hum.start();
+      this.ambienceNodes.push(hum);
+      // Now and then a car passes in the street below.
+      const car = () => {
+        if (this.ambienceScene !== "Home") return;
+        const t = ctx.currentTime;
+        const src = ctx.createBufferSource();
+        src.buffer = this.noise as AudioBuffer;
+        const f = ctx.createBiquadFilter();
+        f.type = "lowpass";
+        f.frequency.value = 500;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(0.02, t + 1.6);
+        g.gain.linearRampToValueAtTime(0, t + 3.6);
+        src
+          .connect(f)
+          .connect(g)
+          .connect(this.amb as GainNode);
+        src.start(t);
+        src.stop(t + 3.7);
+        this.ambienceTimer = setTimeout(car, 9000 + Math.random() * 12000);
+      };
+      this.ambienceTimer = setTimeout(car, 4000);
     } else if (this.scene === "SchoolClassroom") {
       this.loop("lowpass", 260, 0.5, 0.03); // room tone
       // Children chatting quietly in the corridor, rising and falling slowly.
