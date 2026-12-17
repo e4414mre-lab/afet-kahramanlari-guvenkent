@@ -242,7 +242,6 @@ class GameAudio {
 
   /** Speaks the lines one after another; a new call replaces whatever was queued. */
   private speak(text: string, ...then: string[]) {
-    this.queue = then;
     const line = chapter1Line(text);
     if (!line || !this.settings.voice || this.paused || !this.inChapter1())
       return;
@@ -251,6 +250,8 @@ class GameAudio {
       return;
     }
     this.stopVoice();
+    // stopVoice() empties the queue, so set the follow-up lines only after it.
+    this.queue = then;
     const path = clipPath(line);
     if (this.missing.has(path)) {
       this.readAloud(line);
