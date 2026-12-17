@@ -14,6 +14,8 @@ export interface VoiceLine {
   text: string;
   /** Text for the voice. */
   speak: string;
+  /** Clip folder under public/assets/audio; chapter 1 when absent. */
+  folder?: string;
 }
 
 const line = (
@@ -180,5 +182,5 @@ export function chapter1Line(text: string): VoiceLine | undefined {
 }
 
 export function clipPath(line: VoiceLine) {
-  return `/assets/audio/ch1/${line.id}.mp3`;
+  return `/assets/audio/${line.folder ?? "ch1"}/${line.id}.mp3`;
 }

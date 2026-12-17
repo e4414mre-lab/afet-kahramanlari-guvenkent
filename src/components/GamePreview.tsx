@@ -28,6 +28,7 @@ import { GameSession, SAFETY, type GameStatus } from "../game/story";
 import type { AdventureScene } from "../game/AdventureScene";
 import type { Settings } from "../lib/settings";
 import { gameAudio } from "../game/audio/gameAudio";
+import type { FindingState } from "../game/classroomData";
 
 declare global {
   interface Window {
@@ -154,6 +155,29 @@ export function GamePreview({
   useEffect(() => {
     gameAudio.page(page);
   }, [page]);
+  const inspection = status.inspection;
+  const inspectionStage = inspection
+    ? (status.hunt.findings as Record<string, FindingState | undefined>)[
+        inspection.id
+      ]
+    : undefined;
+  useEffect(() => {
+    gameAudio.inspection(
+      inspection
+        ? {
+            id: inspection.id,
+            stage: inspectionStage,
+            feedback: inspection.feedback,
+            retry: inspection.retry,
+          }
+        : null,
+    );
+  }, [
+    inspection?.id,
+    inspection?.feedback,
+    inspection?.retry,
+    inspectionStage,
+  ]);
   const direction =
     (x: number, y: number) => (e: React.PointerEvent<HTMLButtonElement>) => {
       e.preventDefault();

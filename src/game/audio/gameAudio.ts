@@ -1,19 +1,33 @@
 /**
- * Chapter 1 sound: recorded or browser-read voice lines, synthesized effects and ambience.
+ * Chapter 1 and 2 sound: recorded or browser-read voice lines, synthesized effects and ambience.
  * Effects and ambience are generated with Web Audio, so they need no files. Everything follows
  * the player's settings, stays silent while the game is paused, and never blocks the game:
  * written dialogue always remains on screen.
  */
 import { DEFAULT_SETTINGS, type Settings } from "../../lib/settings";
 import type { SceneId, StoryQuest } from "../story";
+import { classroomObject, type FindingState } from "../classroomData";
+import { ASSIGN_TEXT, QUESTIONS, VERIFIED_TEXT } from "./chapter2Lines";
 import {
-  chapter1Line,
+  voiceLine as chapter1Line,
   clipPath,
   type Speaker,
   type VoiceLine,
-} from "./chapter1Lines";
+} from "./voiceLines";
 
-const CHAPTER1: readonly SceneId[] = ["CitySquare", "TownHall"];
+/** Scenes with recorded voice, music and ambience: chapter 1 and the chapter 2 classroom. */
+const CHAPTER1: readonly SceneId[] = [
+  "CitySquare",
+  "TownHall",
+  "SchoolClassroom",
+];
+
+export type InspectionSound = {
+  id: string;
+  stage: FindingState | undefined;
+  feedback: string;
+  retry: boolean;
+};
 const INTRO: Partial<Record<SceneId, string>> = {
   CitySquare:
     "AFİ: Belediye kapısından başlayalım. Zemine dokunarak da yürüyebilirsin.",
@@ -31,6 +45,7 @@ const QUEST_ORDER: readonly StoryQuest[] = [
 const MUSIC: Partial<Record<SceneId, string>> = {
   CitySquare: "/assets/audio/music/square.mp3",
   TownHall: "/assets/audio/music/hall.mp3",
+  SchoolClassroom: "/assets/audio/music/classroom.mp3",
 };
 const MUSIC_LEVEL = 0.22;
 const MUSIC_UNDER_VOICE = 0.09;
@@ -60,6 +75,9 @@ class GameAudio {
   private missing = new Set<string>();
   private pendingLine?: string;
   private voiceTimer?: ReturnType<typeof setTimeout>;
+  private queue: string[] = [];
+  private inspected = "";
+  private feedbackShown = "";
   private lastPage = "";
 
   constructor() {
@@ -180,9 +198,51 @@ class GameAudio {
     );
   }
 
+  /** Chapter 2 inspection panel: description and question on opening, then each feedback. */
+  inspection(state: InspectionSound | null) {
+    if (!state) {
+      // Closing can open AFİ's next dialogue in the same update; never cut that line off.
+      if (this.inspected && this.lastPage === "") this.stopVoice();
+      this.inspected = "";
+      this.feedbackShown = "";
+      return;
+    }
+    const object = classroomObject(state.id);
+    if (!object) return;
+    const question =
+      object.kind === "safe"
+        ? state.feedback
+          ? undefined
+          : QUESTIONS.safe
+        : state.stage === "notFound"
+          ? QUESTIONS.why
+          : state.stage === "identified"
+            ? QUESTIONS.what
+            : undefined;
+    if (state.id !== this.inspected) {
+      this.inspected = state.id;
+      this.feedbackShown = state.feedback;
+      this.click(1);
+      const intro =
+        state.stage === "verifiedFixed" ? VERIFIED_TEXT : object.detail;
+      this.speak(intro, ...(question ? [question] : []));
+      return;
+    }
+    if (!state.feedback || state.feedback === this.feedbackShown) return;
+    this.feedbackShown = state.feedback;
+    if (state.retry) this.wrong();
+    else if (state.feedback === ASSIGN_TEXT) this.paper(0.9);
+    else if (object.kind === "risk" && state.feedback === object.adultFix)
+      this.knock();
+    else this.right();
+    this.speak(state.feedback, ...(question && !state.retry ? [question] : []));
+  }
+
   // ---------- Voice ----------
 
-  private speak(text: string) {
+  /** Speaks the lines one after another; a new call replaces whatever was queued. */
+  private speak(text: string, ...then: string[]) {
+    this.queue = then;
     const line = chapter1Line(text);
     if (!line || !this.settings.voice || this.paused || !this.inChapter1())
       return;
@@ -209,11 +269,20 @@ class GameAudio {
       if (this.voice === audio) {
         this.voice = undefined;
         this.fadeMusic(MUSIC_LEVEL);
+        this.next();
       }
     });
     audio.play().catch(() => {
       /* Blocked or missing: the error listener handles a missing file. */
     });
+  }
+
+  private next() {
+    const following = this.queue.shift();
+    if (!following) return;
+    const rest = this.queue;
+    clearTimeout(this.voiceTimer);
+    this.voiceTimer = setTimeout(() => this.speak(following, ...rest), 280);
   }
 
   private readAloud(line: VoiceLine) {
@@ -227,7 +296,10 @@ class GameAudio {
     u.pitch = TTS[line.speaker].pitch;
     u.rate = TTS[line.speaker].rate;
     u.volume = 0.8;
-    u.onend = () => this.fadeMusic(MUSIC_LEVEL);
+    u.onend = () => {
+      this.fadeMusic(MUSIC_LEVEL);
+      this.next();
+    };
     window.speechSynthesis.cancel();
     this.fadeMusic(MUSIC_UNDER_VOICE);
     window.speechSynthesis.speak(u);
@@ -294,6 +366,7 @@ class GameAudio {
 
   private stopVoice() {
     clearTimeout(this.voiceTimer);
+    this.queue = [];
     if (this.voice) {
       this.voice.pause();
       this.voice = undefined;
@@ -401,6 +474,35 @@ class GameAudio {
     const t = r.ctx.currentTime;
     this.tone(r.out, t, "triangle", 880, 1320, 0.08, 0.09);
     this.tone(r.out, t + 0.1, "triangle", 1175, 1760, 0.07, 0.1);
+  }
+
+  private right() {
+    const r = this.ready();
+    if (!r) return;
+    const t = r.ctx.currentTime;
+    this.tone(r.out, t, "triangle", 659.25, 659.25, 0.1, 0.18);
+    this.tone(r.out, t + 0.1, "triangle", 987.77, 987.77, 0.1, 0.3);
+  }
+
+  /** A soft, non-scolding "try again". */
+  private wrong() {
+    const r = this.ready();
+    if (!r) return;
+    const t = r.ctx.currentTime;
+    this.tone(r.out, t, "sine", 392, 370, 0.09, 0.16);
+    this.tone(r.out, t + 0.14, "sine", 330, 311, 0.08, 0.24);
+  }
+
+  /** An adult quietly fixing something: two knocks, then a small chime. */
+  private knock() {
+    const r = this.ready();
+    if (!r) return;
+    const t = r.ctx.currentTime;
+    for (const at of [0, 0.22]) {
+      this.tone(r.out, t + at, "sine", 180, 90, 0.3, 0.12);
+      this.burst(r.out, t + at, "bandpass", 1200, 1.5, 0.12, 0.05);
+    }
+    this.tone(r.out, t + 0.5, "triangle", 1046.5, 1046.5, 0.07, 0.4);
   }
 
   private chime() {
@@ -520,6 +622,31 @@ class GameAudio {
         this.ambienceTimer = setTimeout(birds, 2500 + Math.random() * 5000);
       };
       this.ambienceTimer = setTimeout(birds, 1500);
+    } else if (this.scene === "SchoolClassroom") {
+      this.loop("lowpass", 260, 0.5, 0.03); // room tone
+      // Children chatting quietly in the corridor, rising and falling slowly.
+      const murmur = this.loop("bandpass", 520, 1.2, 0.012);
+      const lfo = ctx.createOscillator();
+      const depth = ctx.createGain();
+      lfo.frequency.value = 0.11;
+      depth.gain.value = 0.006;
+      lfo.connect(depth).connect(murmur.gain);
+      lfo.start();
+      this.ambienceNodes.push(lfo);
+      const clock = () => {
+        if (this.ambienceScene !== "SchoolClassroom") return;
+        this.burst(
+          this.amb as GainNode,
+          ctx.currentTime,
+          "bandpass",
+          2600,
+          4,
+          0.02,
+          0.025,
+        );
+        this.ambienceTimer = setTimeout(clock, 1000);
+      };
+      this.ambienceTimer = setTimeout(clock, 700);
     } else {
       this.loop("lowpass", 240, 0.5, 0.03); // quiet room tone
       let tock = false;
