@@ -14,7 +14,8 @@ take is turned into a seamless loop at public/assets/audio/music/{square,hall}.m
 import argparse, re, shutil, subprocess, sys, unicodedata
 from pathlib import Path
 
-# "<first prompt word>|<HHMMSS>" -> line id; built from the ElevenLabs flow of 2026-12-02.
+# "<first prompt word>|<HHMMSS>" -> line id; built from the ElevenLabs flow of 2026-12-02
+# (mayor lines re-recorded with a female voice on 2026-12-17).
 MATCH = {
  "Bele|210741": "intro-square",
  "Nesn|211540": "intro-hall",
@@ -33,9 +34,9 @@ MATCH = {
  "Artk|211623": "hint-goToSchool-1",
  "Icer|211624": "hint-goToSchool-2",
  "M|211632": "hint-goToSchool-3",
- "Hos|211636": "mayor-welcome-1",
- "Cocuk|211649": "mayor-welcome-2",
- "Hos|211646": "mayor-again",
+ "Hos|161044": "mayor-welcome-1",
+ "Cocuk|161044": "mayor-welcome-2",
+ "Hos|161056": "mayor-again",
  "Guvenken|211649": "certificate-offer",
  "Once|211654": "certificate-early",
  "Temsi|211659": "certificate-done",
