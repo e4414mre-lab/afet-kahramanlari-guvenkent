@@ -37,6 +37,8 @@ MATCH = {
  "Hos|161044": "mayor-welcome-1",
  "Cocuk|161044": "mayor-welcome-2",
  "Hos|161056": "mayor-again",
+ "Hos|161047": "mayor-again",
+ "Cocuk|161056": "mayor-welcome-2",
  "Guvenken|211649": "certificate-offer",
  "Once|211654": "certificate-early",
  "Temsi|211659": "certificate-done",
