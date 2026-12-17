@@ -9,9 +9,9 @@ anywhere in the repo:
 
 Voice lines go to public/assets/audio/ch1/<id>.mp3 (loudness-normalised when ffmpeg is
 available). Music takes go to audio-incoming/music/<take>.mp3 for review; the chosen
-take is copied to public/assets/audio/music/{square,hall}.mp3 by hand or with --music.
+take is turned into a seamless loop at public/assets/audio/music/{square,hall}.mp3 with --music.
 """
-import argparse, re, shutil, subprocess, sys
+import argparse, re, shutil, subprocess, sys, unicodedata
 from pathlib import Path
 
 # "<first prompt word>|<HHMMSS>" -> line id; built from the ElevenLabs flow of 2026-12-02.
@@ -63,8 +63,14 @@ ROOT = Path(__file__).resolve().parent.parent
 NAME = re.compile(r"ElevenLabs_audio_elevenlabs-(?:v4_\[[^\]]*\][ _]([^\W_]+)|music-v2-5_([^\W_]+)).*?T(\d\d)\D(\d\d)\D(\d\d)", re.I)
 
 
+def ascii_name(name: str) -> str:
+    """ElevenLabs' plain file name drops "ı" and strips other Turkish marks ("Hoş" -> "Hos")."""
+    name = name.replace("ı", "")
+    return "".join(c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c))
+
+
 def key(name: str):
-    m = NAME.search(name)
+    m = NAME.search(ascii_name(name))
     if not m:
         return None
     word = m.group(1) or m.group(2)
@@ -78,6 +84,21 @@ def place(src: Path, dst: Path, normalise: bool):
                         "-ar", "44100", "-ac", "1", "-b:a", "96k", str(dst)], check=True)
     else:
         shutil.copyfile(src, dst)
+
+
+def make_loop(src: Path, dst: Path):
+    """Equal-power crossfade of the last 4 s over the first 4 s, so the track loops without a seam."""
+    import numpy as np
+
+    sr, x = 44100, 4 * 44100
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-f", "f32le", "-ac", "2", "-ar", str(sr), "-"],
+                         capture_output=True, check=True).stdout
+    a = np.frombuffer(raw, np.float32).reshape(-1, 2)
+    t = np.linspace(0, np.pi / 2, x)[:, None]
+    loop = np.concatenate([a[:x] * np.sin(t) + a[-x:] * np.cos(t), a[x:-x]]).astype(np.float32)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ac", "2", "-ar", str(sr), "-i", "-",
+                    "-af", "loudnorm=I=-20:TP=-2:LRA=11", "-b:a", "112k", str(dst)], input=loop.tobytes(), check=True)
 
 
 def main():
@@ -103,7 +124,7 @@ def main():
     if args.music:
         for place_name, take in zip(("square", "hall"), args.music):
             src = ROOT / "audio-incoming" / "music" / f"{take}.mp3"
-            place(src, ROOT / "public/assets/audio/music" / f"{place_name}.mp3", False)
+            make_loop(src, ROOT / "public/assets/audio/music" / f"{place_name}.mp3")
     if not args.keep:
         for f in found.values():
             f.unlink()
