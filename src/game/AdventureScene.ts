@@ -1,6 +1,8 @@
 import { findWalkPath } from "./navigation";
 import Phaser from "phaser";
 import { createCagriRig, type CagriRig } from "./cagriRig";
+import { objectiveFor } from "./objective";
+import { ObjectiveMarker } from "./objectiveMarker";
 import type { GameSession, SceneId, InteractionId } from "./story";
 import { closest, blocked, type Hotspot, type Obstacle } from "./townHallData";
 
@@ -20,6 +22,7 @@ export abstract class AdventureScene extends Phaser.Scene {
   protected child!: Phaser.GameObjects.Container;
   protected robot!: Phaser.GameObjects.Container;
   private rig?: CagriRig;
+  private marker?: ObjectiveMarker;
   protected props = new Map<InteractionId, Phaser.GameObjects.Image>();
   private keys?: Record<string, Phaser.Input.Keyboard.Key>;
   private target?: Phaser.Math.Vector2;
@@ -151,6 +154,7 @@ export abstract class AdventureScene extends Phaser.Scene {
         );
       this.zones.set(h.id, zone);
     });
+    this.marker = new ObjectiveMarker(this);
     const { world } = this.definition;
     this.cameras.main.setBounds(0, 0, world.width, world.height);
     this.resizeCamera();
@@ -469,6 +473,18 @@ export abstract class AdventureScene extends Phaser.Scene {
               ? 0
               : 0.35,
         ),
+    );
+    const goal = objectiveFor(
+      this.sceneId,
+      this.session.quest,
+      this.session.schoolVisited,
+    );
+    this.marker?.update(
+      dt,
+      this.definition.hotspots.find((h) => h.id === goal),
+      this.child,
+      this.session.settings.reducedMotion,
+      Boolean(this.session.dialogue || this.session.inspection),
     );
     this.props.forEach((sprite, id) => {
       if (active?.id === id || this.selected?.id === id)

@@ -37,7 +37,7 @@ const MUSIC_UNDER_VOICE = 0.09;
 /** Browser-voice fallback shaping per speaker. */
 const TTS: Record<Speaker, { pitch: number; rate: number }> = {
   afi: { pitch: 1.3, rate: 1.02 },
-  mayor: { pitch: 0.85, rate: 0.92 },
+  mayor: { pitch: 1.1, rate: 0.95 }, // the mayor is a woman
   narrator: { pitch: 1, rate: 0.9 },
 };
 
