@@ -2,7 +2,7 @@ from pathlib import Path
 import subprocess,json
 root=Path(__file__).resolve().parents[1];base='be10636';
 def git(*args):return subprocess.check_output(['git',*args],cwd=root)
-paths=git('ls-tree','-r','--name-only',base,'public/assets','src/data','src/game').decode().splitlines();paths=[p for p in paths if p not in ('src/game/story.ts','src/game/AdventureScene.ts','src/game/FloodScene.ts')];paths+=['src/lib/settings.ts','docs/data/final-question-bank-v1.1.json','docs/data/final-question-bank-v1.json']
+paths=git('ls-tree','-r','--name-only',base,'public/assets','src/data','src/game').decode().splitlines();paths=[p for p in paths if p not in ('src/game/story.ts','src/game/AdventureScene.ts','src/game/FloodScene.ts','src/game/CamlikForestScene.ts')];paths+=['src/lib/settings.ts','docs/data/final-question-bank-v1.1.json','docs/data/final-question-bank-v1.json']
 checks=[]
 for p in paths:
  blob=git('rev-parse',base+':'+p).decode().strip();assert blob==git('hash-object',p).decode().strip(),p;checks.append({'path':p,'baseBlob':blob,'unchanged':True})
@@ -14,7 +14,8 @@ for new,old in [('import Phaser from "phaser";\nimport { createCagriRig, type Ca
  assert now.count(new)==1,new;now=now.replace(new,old)
 assert now==a,'AdventureScene changed beyond the walk rig and objective marker hook-ups'
 # FloodScene may only differ by handing its browser narration to gameAudio (recorded voices).
-fl=git('show',base+':src/game/FloodScene.ts').decode();now=(root/'src/game/FloodScene.ts').read_text()
 hook='    // Narration comes from gameAudio now (recorded voices, browser voice as fallback).\n'
-assert now.count(hook)==1;assert now.replace(hook,'    this.speak();\n')==fl,'FloodScene changed beyond the narration hand-over'
-result={'result':'PASS','baseCommit':git('rev-parse',base).decode().strip(),'unchangedFiles':len(checks),'allExistingSceneFilesUnchanged':True,'existingCssPrefixUnchanged':True,'storyOnlyFinalTransportChanged':True,'adventureSceneOnlyWalkRigHookChanged':True,'floodSceneOnlyNarrationHandedToGameAudio':True,'files':checks};(root/'docs/screenshots/teacher-source-regression.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n');print('PASS',len(checks),'original files; scenes/art/data/CSS/quest logic preserved')
+for scene in ('FloodScene','CamlikForestScene'):
+ fl=git('show',base+f':src/game/{scene}.ts').decode();now=(root/f'src/game/{scene}.ts').read_text()
+ assert now.count(hook)==1;assert now.replace(hook,'    this.speak();\n')==fl,scene+' changed beyond the narration hand-over'
+result={'result':'PASS','baseCommit':git('rev-parse',base).decode().strip(),'unchangedFiles':len(checks),'allExistingSceneFilesUnchanged':True,'existingCssPrefixUnchanged':True,'storyOnlyFinalTransportChanged':True,'adventureSceneOnlyWalkRigHookChanged':True,'floodAndForestScenesOnlyNarrationHandedToGameAudio':True,'files':checks};(root/'docs/screenshots/teacher-source-regression.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n');print('PASS',len(checks),'original files; scenes/art/data/CSS/quest logic preserved')

@@ -8,6 +8,8 @@ import {
   FOREST_MEASURES,
   FOREST_SAFETY,
 } from "../data/forestFire";
+import { gameAudio } from "../game/audio/gameAudio";
+import { FOREST_RUN, FOREST_TEXT } from "../game/audio/chapter5Lines";
 export function ForestPanel({
   session,
   status,
@@ -30,6 +32,45 @@ export function ForestPanel({
         )
         ?.focus({ preventScroll: true });
   }, [s.phase, s.openId, progress, s.elapsed === 40]);
+  // Chapter 5 sound: read what the panel shows; the comparison runs bring dry, gusty wind.
+  const voiced = !f.locked
+    ? []
+    : [
+        ...(s.openId === "elif"
+          ? [FOREST_INTRO.elif, FOREST_INTRO.afi, FOREST_SAFETY]
+          : []),
+        ...(s.openId === "smoke"
+          ? [FOREST_TEXT.smoke, FOREST_TEXT.smokeNote]
+          : []),
+        ...(risk ? [risk.detail] : []),
+        ...(risk && progress === "reviewed" ? [risk.why] : []),
+        ...(s.openId === "preparedness" ? [FOREST_TEXT.preparedness] : []),
+        ...(s.simulation
+          ? [
+              s.phase === "afterSimulation"
+                ? FOREST_RUN.after
+                : FOREST_RUN.before,
+              FOREST_TEXT.weather,
+              ...(s.phase === "afterSimulation"
+                ? FOREST_MEASURES.filter((p) => s.measures.includes(p.id)).map(
+                    (p) => p.result,
+                  )
+                : []),
+            ]
+          : []),
+        ...(s.phase === "compare" ? [FOREST_TEXT.compare] : []),
+        ...(s.phase === "completed" ? [FOREST_TEXT.closing] : []),
+        ...(s.feedback ? [s.feedback] : []),
+      ];
+  const voicedKey = voiced.join("\n");
+  useEffect(() => {
+    gameAudio.panel(
+      voicedKey ? voicedKey.split("\n") : [],
+      s.simulation,
+      "forest",
+    );
+  }, [voicedKey, s.simulation]);
+  useEffect(() => () => gameAudio.panel([], false, "forest"), []);
   if (!f.locked) return null;
   const act = (fn: () => void) => {
     fn();

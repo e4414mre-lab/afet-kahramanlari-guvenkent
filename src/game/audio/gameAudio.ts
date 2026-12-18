@@ -23,6 +23,7 @@ const CHAPTER1: readonly SceneId[] = [
   "Home",
   "GatheringPoint",
   "Flood",
+  "CamlikForest",
 ];
 
 export type InspectionSound = {
@@ -52,6 +53,7 @@ const MUSIC: Partial<Record<SceneId, string>> = {
   Home: "/assets/audio/music/home.mp3",
   GatheringPoint: "/assets/audio/music/home.mp3",
   Flood: "/assets/audio/music/flood.mp3",
+  CamlikForest: "/assets/audio/music/forest.mp3",
 };
 const MUSIC_LEVEL = 0.22;
 const MUSIC_UNDER_VOICE = 0.09;
@@ -61,6 +63,7 @@ const TTS: Record<Speaker, { pitch: number; rate: number }> = {
   mayor: { pitch: 1.1, rate: 0.95 }, // the mayor is a woman
   narrator: { pitch: 1, rate: 0.9 },
   hasan: { pitch: 0.8, rate: 0.88 },
+  elif: { pitch: 1.05, rate: 0.95 },
 };
 
 class GameAudio {
@@ -292,7 +295,8 @@ class GameAudio {
     this.tension = on;
     this.updateMusicLevel();
     // The flood's rain and swollen river replace its calm ambience during the comparison runs.
-    if (this.scene === "Flood") this.startAmbience(true);
+    if (this.scene === "Flood" || this.scene === "CamlikForest")
+      this.startAmbience(true);
   }
 
   private updateMusicLevel() {
@@ -747,6 +751,51 @@ class GameAudio {
           this.ambienceTimer = setTimeout(birds, 3500 + Math.random() * 6000);
         };
         this.ambienceTimer = setTimeout(birds, 2000);
+      }
+    } else if (this.scene === "CamlikForest") {
+      const windy = this.tension;
+      // Wind in the pines: a soft wash that breathes; dry gusts during the comparison runs.
+      const pines = this.loop("bandpass", 900, 0.5, windy ? 0.035 : 0.018);
+      const lfo = ctx.createOscillator();
+      const depth = ctx.createGain();
+      lfo.frequency.value = windy ? 0.23 : 0.09;
+      depth.gain.value = windy ? 0.025 : 0.01;
+      lfo.connect(depth).connect(pines.gain);
+      lfo.start();
+      this.ambienceNodes.push(lfo);
+      this.loop("lowpass", 300, 0.5, windy ? 0.04 : 0.025);
+      if (!windy) {
+        // Birdsong by day and a woodpecker now and then.
+        const birds = () => {
+          if (this.ambienceScene !== "CamlikForest" || this.tension) return;
+          const t0 = ctx.currentTime;
+          if (Math.random() < 0.25) {
+            for (let i = 0; i < 6; i++)
+              this.burst(
+                this.amb as GainNode,
+                t0 + i * 0.07,
+                "bandpass",
+                1800,
+                6,
+                0.02,
+                0.03,
+              );
+          } else {
+            const base = 3000 + Math.random() * 1500;
+            for (let i = 0; i < 4; i++)
+              this.tone(
+                this.amb as GainNode,
+                t0 + i * 0.11,
+                "sine",
+                base,
+                base * 0.8,
+                0.018,
+                0.08,
+              );
+          }
+          this.ambienceTimer = setTimeout(birds, 3000 + Math.random() * 5000);
+        };
+        this.ambienceTimer = setTimeout(birds, 1500);
       }
     } else if (this.scene === "Home") {
       this.loop("lowpass", 200, 0.5, 0.028); // quiet flat

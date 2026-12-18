@@ -3,6 +3,7 @@ import { CHAPTER1_LINES, type VoiceLine } from "./chapter1Lines.ts";
 import { CHAPTER2_LINES } from "./chapter2Lines.ts";
 import { chapter3Lines } from "./chapter3Lines.ts";
 import { chapter4Lines } from "./chapter4Lines.ts";
+import { chapter5Lines } from "./chapter5Lines.ts";
 
 export { clipPath, type Speaker, type VoiceLine } from "./chapter1Lines.ts";
 
@@ -15,10 +16,17 @@ export const CHAPTER3_LINES: readonly VoiceLine[] = chapter3Lines(
 export const CHAPTER4_LINES: readonly VoiceLine[] = chapter4Lines(
   new Set([...EARLIER, ...CHAPTER3_LINES].map((l) => l.text)),
 );
+/** Chapter 5 (Çamlık Ormanı) reuses shared texts such as the hazırlık notes. */
+export const CHAPTER5_LINES: readonly VoiceLine[] = chapter5Lines(
+  new Set(
+    [...EARLIER, ...CHAPTER3_LINES, ...CHAPTER4_LINES].map((l) => l.text),
+  ),
+);
 export const VOICE_LINES: readonly VoiceLine[] = [
   ...EARLIER,
   ...CHAPTER3_LINES,
   ...CHAPTER4_LINES,
+  ...CHAPTER5_LINES,
 ];
 
 const BY_TEXT = new Map(VOICE_LINES.map((l) => [l.text, l]));

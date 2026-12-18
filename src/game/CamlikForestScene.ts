@@ -273,7 +273,7 @@ export class CamlikForestScene extends AdventureScene {
       this.smoke.fillStyle(0xd99a57, 0.06);
       this.smoke.fillEllipse(1640, 350, 100, 18);
     }
-    this.speak();
+    // Narration comes from gameAudio now (recorded voices, browser voice as fallback).
   }
   update(time: number, delta: number) {
     const f = this.session.forest;
