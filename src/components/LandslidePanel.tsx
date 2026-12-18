@@ -6,6 +6,8 @@ import {
   LANDSLIDE_MEASURES,
   LANDSLIDE_SAFETY,
 } from "../data/landslide";
+import { gameAudio } from "../game/audio/gameAudio";
+import { LANDSLIDE_RUN, LANDSLIDE_TEXT } from "../game/audio/chapter6Lines";
 export function LandslidePanel({
   session,
   status,
@@ -28,6 +30,42 @@ export function LandslidePanel({
         )
         ?.focus({ preventScroll: true });
   }, [s.phase, s.openId, progress, s.elapsed === 40]);
+  // Chapter 6 sound: read what the panel shows; the comparison runs bring heavy rain and runoff.
+  const voiced = !f.locked
+    ? []
+    : [
+        ...(s.openId === "murat"
+          ? [LANDSLIDE_INTRO.murat, LANDSLIDE_INTRO.afi, LANDSLIDE_SAFETY]
+          : []),
+        ...(risk ? [risk.detail] : []),
+        ...(risk && progress === "explained" ? [risk.why] : []),
+        ...(s.openId === "preparedness" ? [LANDSLIDE_TEXT.preparedness] : []),
+        ...(s.simulation
+          ? [
+              s.phase === "afterSimulation"
+                ? LANDSLIDE_RUN.after
+                : LANDSLIDE_RUN.before,
+              LANDSLIDE_TEXT.conditions,
+              ...(s.phase === "afterSimulation"
+                ? LANDSLIDE_MEASURES.filter((p) =>
+                    s.measures.includes(p.id),
+                  ).map((p) => p.result)
+                : []),
+            ]
+          : []),
+        ...(s.phase === "compare" ? [LANDSLIDE_TEXT.compare] : []),
+        ...(s.phase === "completed" ? [LANDSLIDE_TEXT.closing] : []),
+        ...(s.feedback ? [s.feedback] : []),
+      ];
+  const voicedKey = voiced.join("\n");
+  useEffect(() => {
+    gameAudio.panel(
+      voicedKey ? voicedKey.split("\n") : [],
+      s.simulation,
+      "landslide",
+    );
+  }, [voicedKey, s.simulation]);
+  useEffect(() => () => gameAudio.panel([], false, "landslide"), []);
   if (!f.locked) return null;
   const act = (fn: () => void) => {
     fn();

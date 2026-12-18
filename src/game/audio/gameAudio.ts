@@ -24,6 +24,7 @@ const CHAPTER1: readonly SceneId[] = [
   "GatheringPoint",
   "Flood",
   "CamlikForest",
+  "Landslide",
 ];
 
 export type InspectionSound = {
@@ -54,6 +55,7 @@ const MUSIC: Partial<Record<SceneId, string>> = {
   GatheringPoint: "/assets/audio/music/home.mp3",
   Flood: "/assets/audio/music/flood.mp3",
   CamlikForest: "/assets/audio/music/forest.mp3",
+  Landslide: "/assets/audio/music/slope.mp3",
 };
 const MUSIC_LEVEL = 0.22;
 const MUSIC_UNDER_VOICE = 0.09;
@@ -64,6 +66,7 @@ const TTS: Record<Speaker, { pitch: number; rate: number }> = {
   narrator: { pitch: 1, rate: 0.9 },
   hasan: { pitch: 0.8, rate: 0.88 },
   elif: { pitch: 1.05, rate: 0.95 },
+  murat: { pitch: 0.9, rate: 0.92 },
 };
 
 class GameAudio {
@@ -295,7 +298,11 @@ class GameAudio {
     this.tension = on;
     this.updateMusicLevel();
     // The flood's rain and swollen river replace its calm ambience during the comparison runs.
-    if (this.scene === "Flood" || this.scene === "CamlikForest")
+    if (
+      this.scene === "Flood" ||
+      this.scene === "CamlikForest" ||
+      this.scene === "Landslide"
+    )
       this.startAmbience(true);
   }
 
@@ -701,6 +708,66 @@ class GameAudio {
         this.ambienceTimer = setTimeout(birds, 2500 + Math.random() * 5000);
       };
       this.ambienceTimer = setTimeout(birds, 1500);
+    } else if (this.scene === "Landslide") {
+      const heavy = this.tension;
+      // The slope after rain: a light drizzle and water trickling down the drain; during the
+      // comparison runs heavy rain, runoff and, now and then, a distant low rumble of loose soil.
+      this.loop("highpass", 3000, 0.5, heavy ? 0.045 : 0.014);
+      const runoff = this.loop("bandpass", 900, 0.8, heavy ? 0.035 : 0.015);
+      const lfo = ctx.createOscillator();
+      const depth = ctx.createGain();
+      lfo.frequency.value = heavy ? 0.3 : 0.12;
+      depth.gain.value = heavy ? 0.012 : 0.005;
+      lfo.connect(depth).connect(runoff.gain);
+      lfo.start();
+      this.ambienceNodes.push(lfo);
+      if (heavy) {
+        this.loop("bandpass", 1400, 0.6, 0.025); // drops on stones
+        const rumble = () => {
+          if (this.ambienceScene !== "Landslide" || !this.tension) return;
+          this.burst(
+            this.amb as GainNode,
+            ctx.currentTime,
+            "lowpass",
+            90,
+            0.7,
+            0.06,
+            3.2,
+          );
+          this.ambienceTimer = setTimeout(rumble, 14000 + Math.random() * 9000);
+        };
+        this.ambienceTimer = setTimeout(rumble, 7000);
+      } else {
+        // Drips from leaves and a bird that dares to sing between showers.
+        const drips = () => {
+          if (this.ambienceScene !== "Landslide" || this.tension) return;
+          const t0 = ctx.currentTime;
+          if (Math.random() < 0.3) {
+            const base = 2600 + Math.random() * 900;
+            for (let i = 0; i < 3; i++)
+              this.tone(
+                this.amb as GainNode,
+                t0 + i * 0.12,
+                "sine",
+                base,
+                base * 1.25,
+                0.016,
+                0.08,
+              );
+          } else
+            this.tone(
+              this.amb as GainNode,
+              t0,
+              "sine",
+              1500 + Math.random() * 500,
+              700,
+              0.02,
+              0.06,
+            );
+          this.ambienceTimer = setTimeout(drips, 1200 + Math.random() * 3000);
+        };
+        this.ambienceTimer = setTimeout(drips, 1000);
+      }
     } else if (this.scene === "Flood") {
       const storm = this.tension;
       // The stream below the square: a steady wash that swells during the rain runs.
