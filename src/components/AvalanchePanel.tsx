@@ -6,6 +6,8 @@ import {
   AVALANCHE_MEASURES,
   AVALANCHE_SAFETY,
 } from "../data/avalanche";
+import { gameAudio } from "../game/audio/gameAudio";
+import { AVALANCHE_RUN, AVALANCHE_TEXT } from "../game/audio/chapter7Lines";
 export function AvalanchePanel({
   session,
   status,
@@ -28,6 +30,42 @@ export function AvalanchePanel({
         )
         ?.focus({ preventScroll: true });
   }, [s.phase, s.openId, progress, s.elapsed === 40]);
+  // Chapter 7 sound: read what the panel shows; the comparison runs bring blowing snow and wind.
+  const voiced = !f.locked
+    ? []
+    : [
+        ...(s.openId === "zeynep"
+          ? [AVALANCHE_INTRO.zeynep, AVALANCHE_INTRO.afi, AVALANCHE_SAFETY]
+          : []),
+        ...(risk ? [risk.detail] : []),
+        ...(risk && progress === "explained" ? [risk.why] : []),
+        ...(s.openId === "preparedness" ? [AVALANCHE_TEXT.preparedness] : []),
+        ...(s.simulation
+          ? [
+              s.phase === "afterSimulation"
+                ? AVALANCHE_RUN.after
+                : AVALANCHE_RUN.before,
+              AVALANCHE_TEXT.conditions,
+              ...(s.phase === "afterSimulation"
+                ? AVALANCHE_MEASURES.filter((p) =>
+                    s.measures.includes(p.id),
+                  ).map((p) => p.result)
+                : []),
+            ]
+          : []),
+        ...(s.phase === "compare" ? [AVALANCHE_TEXT.compare] : []),
+        ...(s.phase === "completed" ? [AVALANCHE_TEXT.closing] : []),
+        ...(s.feedback ? [s.feedback] : []),
+      ];
+  const voicedKey = voiced.join("\n");
+  useEffect(() => {
+    gameAudio.panel(
+      voicedKey ? voicedKey.split("\n") : [],
+      s.simulation,
+      "avalanche",
+    );
+  }, [voicedKey, s.simulation]);
+  useEffect(() => () => gameAudio.panel([], false, "avalanche"), []);
   if (!f.locked) return null;
   const act = (fn: () => void) => {
     fn();

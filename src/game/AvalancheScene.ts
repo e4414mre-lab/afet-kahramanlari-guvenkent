@@ -255,7 +255,7 @@ export class AvalancheScene extends AdventureScene {
         this.rain.lineBetween(x, y, x - 4, y + 12);
       }
     }
-    this.speak();
+    // Narration comes from gameAudio now (recorded voices, browser voice as fallback).
   }
   update(time: number, delta: number) {
     const f = this.session.avalanche;

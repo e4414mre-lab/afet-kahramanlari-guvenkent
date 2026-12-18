@@ -5,6 +5,7 @@ import { chapter3Lines } from "./chapter3Lines.ts";
 import { chapter4Lines } from "./chapter4Lines.ts";
 import { chapter5Lines } from "./chapter5Lines.ts";
 import { chapter6Lines } from "./chapter6Lines.ts";
+import { chapter7Lines } from "./chapter7Lines.ts";
 
 export { clipPath, type Speaker, type VoiceLine } from "./chapter1Lines.ts";
 
@@ -31,12 +32,25 @@ export const CHAPTER6_LINES: readonly VoiceLine[] = chapter6Lines(
     ),
   ),
 );
+/** Chapter 7 (Karlıtepe) reuses the hazırlık texts it shares with chapter 6. */
+export const CHAPTER7_LINES: readonly VoiceLine[] = chapter7Lines(
+  new Set(
+    [
+      ...EARLIER,
+      ...CHAPTER3_LINES,
+      ...CHAPTER4_LINES,
+      ...CHAPTER5_LINES,
+      ...CHAPTER6_LINES,
+    ].map((l) => l.text),
+  ),
+);
 export const VOICE_LINES: readonly VoiceLine[] = [
   ...EARLIER,
   ...CHAPTER3_LINES,
   ...CHAPTER4_LINES,
   ...CHAPTER5_LINES,
   ...CHAPTER6_LINES,
+  ...CHAPTER7_LINES,
 ];
 
 const BY_TEXT = new Map(VOICE_LINES.map((l) => [l.text, l]));

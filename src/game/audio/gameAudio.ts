@@ -25,6 +25,7 @@ const CHAPTER1: readonly SceneId[] = [
   "Flood",
   "CamlikForest",
   "Landslide",
+  "Avalanche",
 ];
 
 export type InspectionSound = {
@@ -56,6 +57,7 @@ const MUSIC: Partial<Record<SceneId, string>> = {
   Flood: "/assets/audio/music/flood.mp3",
   CamlikForest: "/assets/audio/music/forest.mp3",
   Landslide: "/assets/audio/music/slope.mp3",
+  Avalanche: "/assets/audio/music/winter.mp3",
 };
 const MUSIC_LEVEL = 0.22;
 const MUSIC_UNDER_VOICE = 0.09;
@@ -67,6 +69,7 @@ const TTS: Record<Speaker, { pitch: number; rate: number }> = {
   hasan: { pitch: 0.8, rate: 0.88 },
   elif: { pitch: 1.05, rate: 0.95 },
   murat: { pitch: 0.9, rate: 0.92 },
+  zeynep: { pitch: 1.0, rate: 0.95 },
 };
 
 class GameAudio {
@@ -301,7 +304,8 @@ class GameAudio {
     if (
       this.scene === "Flood" ||
       this.scene === "CamlikForest" ||
-      this.scene === "Landslide"
+      this.scene === "Landslide" ||
+      this.scene === "Avalanche"
     )
       this.startAmbience(true);
   }
@@ -708,6 +712,67 @@ class GameAudio {
         this.ambienceTimer = setTimeout(birds, 2500 + Math.random() * 5000);
       };
       this.ambienceTimer = setTimeout(birds, 1500);
+    } else if (this.scene === "Avalanche") {
+      const blizzard = this.tension;
+      // A still, cold mountain: a thin high wind over the ridge and the soft hush of snow; during
+      // the comparison runs the wind rises, snow blows and a distant low rumble comes now and then.
+      const wind = this.loop("bandpass", 1200, 1.2, blizzard ? 0.04 : 0.015);
+      const lfo = ctx.createOscillator();
+      const depth = ctx.createGain();
+      lfo.frequency.value = blizzard ? 0.27 : 0.07;
+      depth.gain.value = blizzard ? 0.02 : 0.008;
+      lfo.connect(depth).connect(wind.gain);
+      lfo.start();
+      this.ambienceNodes.push(lfo);
+      this.loop("lowpass", 250, 0.5, blizzard ? 0.04 : 0.02);
+      if (blizzard) {
+        this.loop("highpass", 4000, 0.5, 0.03); // blowing snow
+        const rumble = () => {
+          if (this.ambienceScene !== "Avalanche" || !this.tension) return;
+          this.burst(
+            this.amb as GainNode,
+            ctx.currentTime,
+            "lowpass",
+            80,
+            0.7,
+            0.05,
+            3.5,
+          );
+          this.ambienceTimer = setTimeout(rumble, 15000 + Math.random() * 9000);
+        };
+        this.ambienceTimer = setTimeout(rumble, 8000);
+      } else {
+        // A crow far off and the creak of snow under boots at the welcome area.
+        const calls = () => {
+          if (this.ambienceScene !== "Avalanche" || this.tension) return;
+          const t0 = ctx.currentTime;
+          if (Math.random() < 0.4) {
+            for (let i = 0; i < 2; i++)
+              this.burst(
+                this.amb as GainNode,
+                t0 + i * 0.35,
+                "bandpass",
+                900,
+                3,
+                0.018,
+                0.18,
+              );
+          } else {
+            for (let i = 0; i < 3; i++)
+              this.burst(
+                this.amb as GainNode,
+                t0 + i * 0.45,
+                "bandpass",
+                2500,
+                2,
+                0.012,
+                0.12,
+              );
+          }
+          this.ambienceTimer = setTimeout(calls, 4000 + Math.random() * 6000);
+        };
+        this.ambienceTimer = setTimeout(calls, 2500);
+      }
     } else if (this.scene === "Landslide") {
       const heavy = this.tension;
       // The slope after rain: a light drizzle and water trickling down the drain; during the
