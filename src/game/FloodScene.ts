@@ -334,7 +334,7 @@ export class FloodScene extends AdventureScene {
         4,
         2,
       );
-    this.speak();
+    // Narration comes from gameAudio now (recorded voices, browser voice as fallback).
   }
   update(time: number, delta: number) {
     const f = this.session.flood;

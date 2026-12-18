@@ -22,6 +22,7 @@ const CHAPTER1: readonly SceneId[] = [
   "SchoolClassroom",
   "Home",
   "GatheringPoint",
+  "Flood",
 ];
 
 export type InspectionSound = {
@@ -50,6 +51,7 @@ const MUSIC: Partial<Record<SceneId, string>> = {
   SchoolClassroom: "/assets/audio/music/classroom.mp3",
   Home: "/assets/audio/music/home.mp3",
   GatheringPoint: "/assets/audio/music/home.mp3",
+  Flood: "/assets/audio/music/flood.mp3",
 };
 const MUSIC_LEVEL = 0.22;
 const MUSIC_UNDER_VOICE = 0.09;
@@ -58,6 +60,7 @@ const TTS: Record<Speaker, { pitch: number; rate: number }> = {
   afi: { pitch: 1.3, rate: 1.02 },
   mayor: { pitch: 1.1, rate: 0.95 }, // the mayor is a woman
   narrator: { pitch: 1, rate: 0.9 },
+  hasan: { pitch: 0.8, rate: 0.88 },
 };
 
 class GameAudio {
@@ -83,9 +86,9 @@ class GameAudio {
   private inspected = "";
   private feedbackShown = "";
   private lastPage = "";
-  private panelTexts: string[] = [];
+  private panelTexts: Record<string, string[]> = {};
   private tension = false;
-  private panelTimer?: ReturnType<typeof setTimeout>;
+  private panelTimers: Record<string, ReturnType<typeof setTimeout>> = {};
 
   constructor() {
     if (typeof window === "undefined") return;
@@ -107,7 +110,7 @@ class GameAudio {
       this.amb = this.ctx.createGain();
       this.sfx.connect(this.ctx.destination);
       this.amb.connect(this.ctx.destination);
-      const length = this.ctx.sampleRate * 2;
+      const length = this.ctx.sampleRate * 4;
       this.noise = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
@@ -156,7 +159,7 @@ class GameAudio {
     this.scene = scene;
     if (previous) this.door();
     this.lastPage = "";
-    this.panelTexts = [];
+    this.panelTexts = {};
     this.tension = false;
     this.startAmbience();
     this.apply();
@@ -252,22 +255,24 @@ class GameAudio {
    * in order with a cue that fits them; an empty list means the panel closed.
    * During `tension` (the drill's shaking) the music steps aside for the scene's own rumble.
    */
-  panel(texts: string[], tension = false) {
+  panel(texts: string[], tension = false, source = "main") {
     // React runs a panel's effect before the game's scene effect; wait for enterScene to settle.
-    clearTimeout(this.panelTimer);
-    this.panelTimer = setTimeout(() => this.applyPanel(texts, tension), 0);
+    clearTimeout(this.panelTimers[source]);
+    this.panelTimers[source] = setTimeout(
+      () => this.applyPanel(source, texts, tension),
+      0,
+    );
   }
 
-  private applyPanel(texts: string[], tension: boolean) {
-    if (tension !== this.tension) {
-      this.tension = tension;
-      this.updateMusicLevel();
-    }
-    const fresh = texts.filter((t) => !this.panelTexts.includes(t));
-    const closed = this.panelTexts.length > 0 && texts.length === 0;
-    this.panelTexts = texts;
+  private applyPanel(source: string, texts: string[], tension: boolean) {
+    const before = this.panelTexts[source] ?? [];
+    this.panelTexts[source] = texts;
+    if (texts.length || before.length) this.setTension(tension);
+    const fresh = texts.filter((t) => !before.includes(t));
+    const closed = before.length > 0 && texts.length === 0;
     if (closed) {
-      if (this.lastPage === "") this.stopVoice();
+      const othersOpen = Object.values(this.panelTexts).some((l) => l.length);
+      if (this.lastPage === "" && !othersOpen) this.stopVoice();
       return;
     }
     const lines = fresh.filter((t) => chapter1Line(t));
@@ -280,6 +285,14 @@ class GameAudio {
     else if (/-(right|protect|evacuate)/.test(id)) this.right();
     else this.click(1);
     this.speak(lines[0], ...lines.slice(1));
+  }
+
+  private setTension(on: boolean) {
+    if (on === this.tension) return;
+    this.tension = on;
+    this.updateMusicLevel();
+    // The flood's rain and swollen river replace its calm ambience during the comparison runs.
+    if (this.scene === "Flood") this.startAmbience(true);
   }
 
   private updateMusicLevel() {
@@ -641,9 +654,14 @@ class GameAudio {
     return g;
   }
 
-  private startAmbience() {
+  private startAmbience(rebuild = false) {
     if (!this.ctx || !this.amb || !this.noise) return;
-    if (this.ambienceScene === this.scene && this.ambienceNodes.length) return;
+    if (
+      !rebuild &&
+      this.ambienceScene === this.scene &&
+      this.ambienceNodes.length
+    )
+      return;
     this.stopAmbience();
     if (!this.inChapter1()) return;
     this.ambienceScene = this.scene;
@@ -679,6 +697,57 @@ class GameAudio {
         this.ambienceTimer = setTimeout(birds, 2500 + Math.random() * 5000);
       };
       this.ambienceTimer = setTimeout(birds, 1500);
+    } else if (this.scene === "Flood") {
+      const storm = this.tension;
+      // The stream below the square: a steady wash that swells during the rain runs.
+      const river = this.loop("bandpass", 650, 0.7, storm ? 0.05 : 0.022);
+      const lfo = ctx.createOscillator();
+      const depth = ctx.createGain();
+      lfo.frequency.value = 0.18;
+      depth.gain.value = storm ? 0.012 : 0.006;
+      lfo.connect(depth).connect(river.gain);
+      lfo.start();
+      this.ambienceNodes.push(lfo);
+      if (storm) {
+        this.loop("highpass", 3200, 0.5, 0.05); // heavy rain hiss
+        this.loop("bandpass", 1300, 0.6, 0.03); // drops on roofs and stones
+        const thunder = () => {
+          if (this.ambienceScene !== "Flood" || !this.tension) return;
+          this.burst(
+            this.amb as GainNode,
+            ctx.currentTime,
+            "lowpass",
+            140,
+            0.7,
+            0.09,
+            2.6,
+          );
+          this.ambienceTimer = setTimeout(
+            thunder,
+            12000 + Math.random() * 10000,
+          );
+        };
+        this.ambienceTimer = setTimeout(thunder, 5000);
+      } else {
+        this.loop("lowpass", 380, 0.5, 0.035); // breeze
+        const birds = () => {
+          if (this.ambienceScene !== "Flood" || this.tension) return;
+          const t0 = ctx.currentTime;
+          const base = 2400 + Math.random() * 1200;
+          for (let i = 0; i < 3; i++)
+            this.tone(
+              this.amb as GainNode,
+              t0 + i * 0.14,
+              "sine",
+              base,
+              base * 1.3,
+              0.02,
+              0.09,
+            );
+          this.ambienceTimer = setTimeout(birds, 3500 + Math.random() * 6000);
+        };
+        this.ambienceTimer = setTimeout(birds, 2000);
+      }
     } else if (this.scene === "Home") {
       this.loop("lowpass", 200, 0.5, 0.028); // quiet flat
       // The refrigerator's soft hum in the next room.

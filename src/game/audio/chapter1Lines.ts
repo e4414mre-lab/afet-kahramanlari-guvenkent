@@ -6,7 +6,7 @@
  */
 import { OBJECTIVES, type StoryQuest } from "../story.ts";
 
-export type Speaker = "afi" | "mayor" | "narrator";
+export type Speaker = "afi" | "mayor" | "narrator" | "hasan";
 export interface VoiceLine {
   id: string;
   speaker: Speaker;

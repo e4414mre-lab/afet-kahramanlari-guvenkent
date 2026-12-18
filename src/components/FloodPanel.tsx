@@ -6,6 +6,8 @@ import {
   PREPAREDNESS,
   FLOOD_SAFETY,
 } from "../data/flood";
+import { gameAudio } from "../game/audio/gameAudio";
+import { FLOOD_RUN, FLOOD_TEXT } from "../game/audio/chapter4Lines";
 export function FloodPanel({
   session,
   status,
@@ -26,6 +28,42 @@ export function FloodPanel({
         ?.querySelector<HTMLButtonElement>("[data-flood-choice]:not(:disabled)")
         ?.focus({ preventScroll: true });
   }, [s.phase, s.openId, progress, s.elapsed === 45]);
+  // Chapter 4 sound: read what the panel shows; the rain runs bring their own storm ambience.
+  const voiced = !f.locked
+    ? []
+    : [
+        ...(s.openId === "hasan"
+          ? [FLOOD_INTRO.hasan, FLOOD_INTRO.afi, FLOOD_SAFETY]
+          : []),
+        ...(risk ? [risk.detail] : []),
+        ...(risk && progress === "reviewed" ? [risk.why] : []),
+        ...(s.openId === "preparedness" ? [FLOOD_TEXT.preparedness] : []),
+        ...(s.simulation
+          ? [
+              s.phase === "afterSimulation"
+                ? FLOOD_RUN.after
+                : FLOOD_RUN.before,
+              FLOOD_TEXT.closed,
+              ...(s.phase === "afterSimulation"
+                ? PREPAREDNESS.filter((p) => s.measures.includes(p.id)).map(
+                    (p) => p.result,
+                  )
+                : []),
+            ]
+          : []),
+        ...(s.phase === "compare" ? [FLOOD_TEXT.compare] : []),
+        ...(s.phase === "completed" ? [FLOOD_TEXT.closing] : []),
+        ...(s.feedback ? [s.feedback] : []),
+      ];
+  const voicedKey = voiced.join("\n");
+  useEffect(() => {
+    gameAudio.panel(
+      voicedKey ? voicedKey.split("\n") : [],
+      s.simulation,
+      "flood",
+    );
+  }, [voicedKey, s.simulation]);
+  useEffect(() => () => gameAudio.panel([], false, "flood"), []);
   if (!f.locked) return null;
   const act = (fn: () => void) => {
     fn();

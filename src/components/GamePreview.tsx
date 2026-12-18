@@ -28,6 +28,7 @@ import { GameSession, SAFETY, type GameStatus } from "../game/story";
 import type { AdventureScene } from "../game/AdventureScene";
 import type { Settings } from "../lib/settings";
 import { gameAudio } from "../game/audio/gameAudio";
+import { FLOOD_TEXT } from "../game/audio/chapter4Lines";
 import type { FindingState } from "../game/classroomData";
 
 declare global {
@@ -155,6 +156,10 @@ export function GamePreview({
   useEffect(() => {
     gameAudio.page(page);
   }, [page]);
+  const regionPicker = regionsOpen && status.scene === "CitySquare";
+  useEffect(() => {
+    gameAudio.panel(regionPicker ? [FLOOD_TEXT.regions] : [], false, "regions");
+  }, [regionPicker]);
   const inspection = status.inspection;
   const inspectionStage = inspection
     ? (status.hunt.findings as Record<string, FindingState | undefined>)[
