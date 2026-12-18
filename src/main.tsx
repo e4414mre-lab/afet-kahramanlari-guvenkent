@@ -150,7 +150,7 @@ function App() {
               <>
                 <h2>Ses ve erişilebilirlik</h2>
                 <p>
-                  Ses dosyaları henüz eklenmedi. Tercihlerin bu cihazda korunur.
+                  Tercihlerin bu cihazda korunur.
                 </p>
                 <button
                   onClick={() => {
