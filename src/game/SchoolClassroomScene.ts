@@ -96,7 +96,7 @@ export class SchoolClassroomScene extends AdventureScene {
       color: "#d5dfcd", lineSpacing: 10,
     }).setAlpha(0.78).setDepth(1);
     DESKS.forEach((p) => this.prop("school-desk", p.x, p.y, DESK_WIDTH));
-    this.prop("school-teacher", 1050, 540, 205);
+    this.prop("school-teacher", 1050, 470, 205);
     // Use only the open leaf from the generated prop. The room already owns
     // the door jambs; drawing another frame would create a doorway inside it.
     if (this.textures.exists("school-door")) {
@@ -116,7 +116,7 @@ export class SchoolClassroomScene extends AdventureScene {
       exitPaint.beginPath().moveTo(991, y - 7).lineTo(1000, y + 3)
         .lineTo(1009, y - 7).strokePath();
     // A low storage unit and a separate box sprite make the adult's relocation visible.
-    this.prop("school-safe_shelf", 700, 495, 165);
+    this.prop("school-safe_shelf", 690, 400, 165);
     CLASSROOM_OBJECTS.forEach((object) => {
       const p = placementFor(object.id, this.session.riskHunt.snapshot());
       const image = this.prop(
@@ -144,7 +144,7 @@ export class SchoolClassroomScene extends AdventureScene {
       this.markers.set(object.id, this.add.graphics());
     });
     this.guided = this.add
-      .ellipse(420, 630, 70, 22, 0xf6d69c, 0.2)
+      .ellipse(440, 615, 70, 22, 0xf6d69c, 0.2)
       .setStrokeStyle(2, 0xf6d69c, 0.7)
       .setDepth(3);
     this.updateWorld();
