@@ -145,6 +145,10 @@ export function GamePreview({
   useEffect(() => {
     gameAudio.enterScene(status.scene);
   }, [status.scene]);
+  const planningMusic = status.scene === "TownHall" && status.day3.active;
+  useEffect(() => {
+    gameAudio.setPlanningMusic(planningMusic);
+  }, [planningMusic]);
   const lastQuest = useRef(status.quest);
   useEffect(() => {
     gameAudio.questChanged(lastQuest.current, status.quest);

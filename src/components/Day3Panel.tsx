@@ -7,6 +7,8 @@ import {
   REASONS,
   afiUnfundedFeedback,
 } from "../data/day3";
+import { gameAudio } from "../game/audio/gameAudio";
+import { DAY3_TEXT } from "../game/audio/chapter8Lines";
 class PlanningBoundary extends Component<
   { children: ReactNode; close: () => void },
   { failed: boolean }
@@ -83,6 +85,45 @@ function PlanningView({
         ?.querySelector<HTMLElement>("[data-budget-error]")
         ?.scrollIntoView({ block: "nearest", behavior: "instant" });
   }, [s.budgetError?.measureId, s.budgetError?.remaining]);
+  // Chapter 8 sound: read what the planning table shows. Day 3 stays calm: no tension, no storm.
+  const here = s.allocations.find((a) => a.region === s.region);
+  const editing = s.step === "planning" || s.step === "replanning";
+  const voiced = !s.open
+    ? []
+    : [
+        ...(s.step === "briefing"
+          ? [DAY3_TEXT.afiBriefing, DAY3_TEXT.mayorBriefing, DAY3_SAFETY]
+          : []),
+        ...(s.step === "consulting"
+          ? [
+              REGIONS.find((r) => r.id === s.region)!.note,
+              DAY3_TEXT.consultNote,
+              ...(s.consulted.length < 4 ? [DAY3_TEXT.consultHint] : []),
+            ]
+          : []),
+        ...((editing || s.step === "comparing") && here?.spent === 0
+          ? [afiUnfundedFeedback(s.region)]
+          : []),
+        ...(editing
+          ? [
+              DAY3_TEXT.totalCost,
+              ...(s.missingRegions.length ? [] : [DAY3_TEXT.allRegions]),
+            ]
+          : []),
+        ...(s.step === "simulating"
+          ? [DAY3_TEXT.simConditions, DAY3_TEXT.simNote]
+          : []),
+        ...(s.step === "comparing"
+          ? [DAY3_TEXT.residual, DAY3_TEXT.finalPrompt]
+          : []),
+        ...(s.step === "finalized" ? [DAY3_TEXT.finalized] : []),
+        ...(s.feedback && !s.budgetError ? [s.feedback] : []),
+      ];
+  const voicedKey = voiced.join("\n");
+  useEffect(() => {
+    gameAudio.panel(voicedKey ? voicedKey.split("\n") : [], false, "day3");
+  }, [voicedKey]);
+  useEffect(() => () => gameAudio.panel([], false, "day3"), []);
   if (!s.open) return null;
   const act = (fn: () => void) => {
     fn();
@@ -555,7 +596,12 @@ function PlanningView({
               Planlama puanları başarı puanı değildir. Rapor yalnızca bu açık
               oyun oturumunda; gerçek belediyeye gönderilmedi.
             </p>
-            <button className="primary" onClick={() => session.requestFinalAssessment()}>Çağrı ve AFİ ile final değerlendirmesi</button>
+            <button
+              className="primary"
+              onClick={() => session.requestFinalAssessment()}
+            >
+              Çağrı ve AFİ ile final değerlendirmesi
+            </button>
             {allocationSummary}
             <div className="day3-final-grid">
               {s.outcomes.map((o) => (

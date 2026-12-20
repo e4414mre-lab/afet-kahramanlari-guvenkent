@@ -59,6 +59,7 @@ const MUSIC: Partial<Record<SceneId, string>> = {
   Landslide: "/assets/audio/music/slope.mp3",
   Avalanche: "/assets/audio/music/winter.mp3",
 };
+const PLANNING_MUSIC = "/assets/audio/music/planning.mp3";
 const MUSIC_LEVEL = 0.22;
 const MUSIC_UNDER_VOICE = 0.09;
 /** Browser-voice fallback shaping per speaker. */
@@ -87,6 +88,8 @@ class GameAudio {
   private voice?: HTMLAudioElement;
   private music?: HTMLAudioElement;
   private musicPath = "";
+  /** A track that replaces the scene music while a whole activity runs (day 3 in the town hall). */
+  private musicOverride = "";
   private fades: ReturnType<typeof setInterval>[] = [];
   private missing = new Set<string>();
   private pendingLine?: string;
@@ -264,6 +267,14 @@ class GameAudio {
    * in order with a cue that fits them; an empty list means the panel closed.
    * During `tension` (the drill's shaking) the music steps aside for the scene's own rumble.
    */
+  /** Day 3 planning (and the final activity after it) has its own calm music in the town hall. */
+  setPlanningMusic(on: boolean) {
+    const next = on ? PLANNING_MUSIC : "";
+    if (next === this.musicOverride) return;
+    this.musicOverride = next;
+    this.updateMusic();
+  }
+
   panel(texts: string[], tension = false, source = "main") {
     // React runs a panel's effect before the game's scene effect; wait for enterScene to settle.
     clearTimeout(this.panelTimers[source]);
@@ -392,7 +403,7 @@ class GameAudio {
   private musicWanted() {
     if (!this.ctx || !this.settings.music || this.paused || !this.scene)
       return undefined;
-    const path = MUSIC[this.scene];
+    const path = this.musicOverride || MUSIC[this.scene];
     return path && !this.missing.has(path) ? path : undefined;
   }
 

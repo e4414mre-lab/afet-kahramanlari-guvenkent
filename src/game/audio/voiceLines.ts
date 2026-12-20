@@ -6,6 +6,7 @@ import { chapter4Lines } from "./chapter4Lines.ts";
 import { chapter5Lines } from "./chapter5Lines.ts";
 import { chapter6Lines } from "./chapter6Lines.ts";
 import { chapter7Lines } from "./chapter7Lines.ts";
+import { chapter8Lines } from "./chapter8Lines.ts";
 
 export { clipPath, type Speaker, type VoiceLine } from "./chapter1Lines.ts";
 
@@ -44,6 +45,19 @@ export const CHAPTER7_LINES: readonly VoiceLine[] = chapter7Lines(
     ].map((l) => l.text),
   ),
 );
+/** Chapter 8 (third day, planning) reuses nothing so far but stays deduplicated like the rest. */
+export const CHAPTER8_LINES: readonly VoiceLine[] = chapter8Lines(
+  new Set(
+    [
+      ...EARLIER,
+      ...CHAPTER3_LINES,
+      ...CHAPTER4_LINES,
+      ...CHAPTER5_LINES,
+      ...CHAPTER6_LINES,
+      ...CHAPTER7_LINES,
+    ].map((l) => l.text),
+  ),
+);
 export const VOICE_LINES: readonly VoiceLine[] = [
   ...EARLIER,
   ...CHAPTER3_LINES,
@@ -51,6 +65,7 @@ export const VOICE_LINES: readonly VoiceLine[] = [
   ...CHAPTER5_LINES,
   ...CHAPTER6_LINES,
   ...CHAPTER7_LINES,
+  ...CHAPTER8_LINES,
 ];
 
 const BY_TEXT = new Map(VOICE_LINES.map((l) => [l.text, l]));
