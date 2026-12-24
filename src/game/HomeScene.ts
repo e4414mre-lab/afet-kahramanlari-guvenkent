@@ -225,16 +225,23 @@ export class GatheringPointScene extends AdventureScene {
   constructor(session: GameSession) {
     super("GatheringPoint", session, {
       world: HOME_WORLD,
-      walk: HOME_WALK,
+      // The open plaza, from the front path up to the steps of the sign.
+      walk: { left: 300, right: 1620, top: 400, bottom: 1100 },
+      // Flower beds on both sides of the front path.
+      obstacles: [
+        { left: 299, right: 612, top: 795, bottom: 1101 },
+        { left: 1332, right: 1621, top: 795, bottom: 1101 },
+      ],
       spawn: { x: 1000, y: 1080 },
       hotspots: [
         {
           id: "gatherHere",
           name: "Belirlenmiş buluşma noktası",
-          x: 1000,
-          y: 710,
+          // In front of the green meeting-point sign at the back of the plaza.
+          x: 965,
+          y: 430,
           radius: 85,
-          hit: { x: 1000, y: 700, width: 220, height: 160 },
+          hit: { x: 965, y: 340, width: 260, height: 240 },
         },
       ],
       pathfinding: true,
