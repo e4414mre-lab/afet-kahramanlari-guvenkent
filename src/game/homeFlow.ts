@@ -43,7 +43,7 @@ export const HOME_ITEMS: readonly HomeItem[] = [
     x: 430,
     y: 565,
     width: 160,
-    approach: { x: 460, y: 670 },
+    approach: { x: 470, y: 610 },
   },
   {
     id: "homeDecor",
@@ -59,7 +59,7 @@ export const HOME_ITEMS: readonly HomeItem[] = [
     x: 1480,
     y: 340,
     width: 190,
-    approach: { x: 1430, y: 660 },
+    approach: { x: 1470, y: 545 },
   },
   {
     id: "homeHeavy",
@@ -75,7 +75,7 @@ export const HOME_ITEMS: readonly HomeItem[] = [
     x: 730,
     y: 315,
     width: 125,
-    approach: { x: 730, y: 660 },
+    approach: { x: 730, y: 455 },
   },
   {
     id: "homeSofa",
@@ -118,10 +118,10 @@ export const HOME_ITEMS: readonly HomeItem[] = [
     action: "Bu güvenli özelliği not et.",
     wrong: "",
     fix: "",
-    x: 1560,
-    y: 880,
+    x: 1690,
+    y: 865,
     width: 90,
-    approach: { x: 1460, y: 890 },
+    approach: { x: 1595, y: 880 },
   },
 ];
 export type DrillDecision =
