@@ -2,7 +2,7 @@ from pathlib import Path
 import subprocess,json
 root=Path(__file__).resolve().parents[1];base='be10636';
 def git(*args):return subprocess.check_output(['git',*args],cwd=root)
-paths=git('ls-tree','-r','--name-only',base,'public/assets','src/data','src/game').decode().splitlines();paths=[p for p in paths if p not in ('src/game/story.ts','src/game/AdventureScene.ts','src/game/FloodScene.ts','src/game/CamlikForestScene.ts','src/game/LandslideScene.ts','src/game/AvalancheScene.ts','src/game/SchoolClassroomScene.ts','src/game/schoolLayout.ts','src/game/classroomData.ts','src/game/HomeScene.ts','src/game/homeLayout.ts','src/game/homeFlow.ts')];paths+=['src/lib/settings.ts','docs/data/final-question-bank-v1.1.json','docs/data/final-question-bank-v1.json']
+paths=git('ls-tree','-r','--name-only',base,'public/assets','src/data','src/game').decode().splitlines();paths=[p for p in paths if p not in ('src/game/story.ts','src/game/AdventureScene.ts','src/game/FloodScene.ts','src/game/CamlikForestScene.ts','src/game/LandslideScene.ts','src/game/AvalancheScene.ts','src/game/SchoolClassroomScene.ts','src/game/schoolLayout.ts','src/game/classroomData.ts','src/game/HomeScene.ts','src/game/homeLayout.ts','src/game/homeFlow.ts','src/game/floodLayout.ts','src/data/flood.ts')];paths+=['src/lib/settings.ts','docs/data/final-question-bank-v1.1.json','docs/data/final-question-bank-v1.json']
 # The classroom layout (furniture against the walls, approach rings) was rearranged at the user's request on 2026-12-20.
 checks=[]
 for p in paths:

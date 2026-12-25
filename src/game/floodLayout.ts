@@ -1,7 +1,8 @@
 import { FLOOD_RISKS } from "../data/flood.ts";
 import type { Hotspot, Obstacle } from "./townHallData.ts";
 export const FLOOD_WORLD = { width: 1920, height: 1280 };
-export const FLOOD_WALK = { left: 500, right: 1200, top: 480, bottom: 1080 };
+// The plaza is walkable up to the benches; observation rings sit at the railing.
+export const FLOOD_WALK = { left: 500, right: 1200, top: 380, bottom: 1080 };
 // Conservative staircase follows the diagonal planted setback. Both the low bank
 // and the river remain inaccessible, in dry weather and in either simulation.
 export const FLOOD_OBSTACLES: readonly Obstacle[] = [
@@ -9,7 +10,9 @@ export const FLOOD_OBSTACLES: readonly Obstacle[] = [
   { left: 690, right: 750, top: 730, bottom: 755 },
   { left: 820, right: 880, top: 600, bottom: 625 },
   { left: 595, right: 705, top: 560, bottom: 590 },
-  { left: 499, right: 650, top: 900, bottom: 1081 },
+  // Foreground garden wall and railing at the bottom-left of the plaza.
+  { left: 499, right: 640, top: 1025, bottom: 1081 },
+  { left: 1250, right: 1921, top: 379, bottom: 480 },
   ...Array.from({ length: 7 }, (_, i) => {
     const top = 480 + i * 100;
     return {

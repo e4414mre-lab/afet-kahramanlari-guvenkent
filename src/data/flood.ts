@@ -35,7 +35,7 @@ export const FLOOD_RISKS = [
     x: 1400,
     y: 700,
     width: 230,
-    approach: { x: 1010, y: 700 },
+    approach: { x: 1150, y: 660 },
   },
   {
     id: "floodDrain",
@@ -63,7 +63,7 @@ export const FLOOD_RISKS = [
     x: 1230,
     y: 960,
     width: 95,
-    approach: { x: 940, y: 970 },
+    approach: { x: 1030, y: 960 },
   },
   {
     id: "floodBridge",
@@ -92,7 +92,7 @@ export const FLOOD_RISKS = [
     x: 1550,
     y: 1030,
     width: 360,
-    approach: { x: 1020, y: 830 },
+    approach: { x: 1090, y: 810 },
   },
 ] as const;
 export const PREPAREDNESS = [
