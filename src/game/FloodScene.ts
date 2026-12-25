@@ -14,6 +14,20 @@ import {
   FLOOD_OBSTACLES,
   FLOOD_HOTSPOTS,
 } from "./floodLayout";
+// Water surface of the stream in the background picture, from the top of the
+// view down past the bridge.
+const RIVER = [
+  { x: 1690, y: 120 },
+  { x: 1805, y: 130 },
+  { x: 1835, y: 450 },
+  { x: 1812, y: 700 },
+  { x: 1800, y: 900 },
+  { x: 1865, y: 1280 },
+  { x: 1545, y: 1280 },
+  { x: 1558, y: 950 },
+  { x: 1612, y: 700 },
+  { x: 1638, y: 450 },
+];
 export class FloodScene extends AdventureScene {
   private water!: Phaser.GameObjects.Graphics;
   private rain!: Phaser.GameObjects.Graphics;
@@ -21,6 +35,7 @@ export class FloodScene extends AdventureScene {
   private resident?: Phaser.GameObjects.Image;
   private flags: Phaser.GameObjects.Text[] = [];
   private visualTime = 0;
+  private flow: Phaser.GameObjects.TileSprite[] = [];
   private wasLocked = false;
   private narrationKey = "";
   private phaseBefore = "";
@@ -64,6 +79,7 @@ export class FloodScene extends AdventureScene {
   protected drawWorld() {
     this.picture("flood-area", 960, 1280, 1920, 1280)?.setDepth(0);
     this.water = this.add.graphics().setDepth(1);
+    this.makeRiverFlow();
     this.rain = this.add.graphics().setDepth(2500);
     this.puddle = this.add
       .ellipse(1250, 960, 130, 28, 0x609aab, 0.3)
@@ -120,7 +136,7 @@ export class FloodScene extends AdventureScene {
       .setDepth(1200);
     this.flags.push(
       this.add
-        .text(1360, 1040, "KAPALI", {
+        .text(1495, 890, "KAPALI", {
           fontFamily: "Arial",
           fontSize: "12px",
           color: "#fff8e1",
@@ -142,6 +158,75 @@ export class FloodScene extends AdventureScene {
         .setOrigin(0.5)
         .setDepth(1100)
         .setVisible(false),
+    );
+  }
+  /** Streaks of light that drift down the stream so the water reads as flowing. */
+  private makeRiverFlow() {
+    if (!this.textures.exists("flood-flow")) {
+      const W = 256,
+        H = 512,
+        tex = this.textures.createCanvas("flood-flow", W, H)!,
+        ctx = tex.getContext();
+      let seed = 7;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      ctx.lineCap = "round";
+      // Small bright ripples, wider than tall, like light on moving water.
+      for (let i = 0; i < 300; i++) {
+        const x = rnd() * W,
+          y = rnd() * H,
+          rw = 5 + rnd() * 17,
+          rh = 1.5 + rnd() * 3.5,
+          tilt = (rnd() - 0.5) * 0.5,
+          a = 0.1 + rnd() * 0.45;
+        ctx.strokeStyle = `rgba(${rnd() < 0.35 ? "255,255,255" : "200,244,246"},${a})`;
+        ctx.lineWidth = 1 + rnd() * 1.8;
+        // Drawn at three heights so the texture repeats without a seam.
+        for (const dy of [-H, 0, H]) {
+          ctx.beginPath();
+          ctx.ellipse(x, y + dy, rw, rh, tilt, Math.PI * 1.05, Math.PI * 1.95);
+          ctx.stroke();
+        }
+      }
+      // A few faint streaks along the current.
+      for (let i = 0; i < 40; i++) {
+        const x = rnd() * W,
+          y = rnd() * H,
+          len = 10 + rnd() * 22;
+        ctx.strokeStyle = `rgba(230,250,250,${0.08 + rnd() * 0.18})`;
+        ctx.lineWidth = 1 + rnd();
+        for (const dy of [-H, 0, H]) {
+          ctx.beginPath();
+          ctx.moveTo(x, y + dy);
+          ctx.lineTo(x - len * 0.12, y + dy + len);
+          ctx.stroke();
+        }
+      }
+      tex.refresh();
+    }
+    const shape = this.make.graphics({}, false);
+    shape.fillStyle(0xffffff).fillPoints(RIVER, true);
+    const mask = shape.createGeometryMask();
+    const left = Math.min(...RIVER.map((p) => p.x)),
+      right = Math.max(...RIVER.map((p) => p.x)),
+      top = Math.min(...RIVER.map((p) => p.y)),
+      bottom = Math.max(...RIVER.map((p) => p.y));
+    this.flow = [
+      { scale: 1, alpha: 0.6 },
+      { scale: 1.6, alpha: 0.32 },
+    ].map(({ scale, alpha }) =>
+      this.add
+        .tileSprite(
+          (left + right) / 2,
+          (top + bottom) / 2,
+          right - left,
+          bottom - top,
+          "flood-flow",
+        )
+        .setTileScale(scale, scale)
+        .setAlpha(alpha)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(1.2)
+        .setMask(mask),
     );
   }
   create() {
@@ -273,18 +358,14 @@ export class FloodScene extends AdventureScene {
       ],
       true,
     );
-    this.water.lineStyle(2, 0xb5e4e1, 0.3);
-    const motion = this.session.settings.reducedMotion
-      ? 0
-      : (active ? f.elapsed : this.visualTime) * 18;
-    for (let i = 0; i < 11; i++) {
-      const y = 250 + ((i * 88 + motion) % 940);
-      const x = 1660 + Math.sin(i) * 45;
-      this.water.beginPath();
-      this.water.moveTo(x, y);
-      this.water.lineTo(x + 36, y + 8);
-      this.water.strokePath();
-    }
+    // The stream flows towards the viewer; faster and brighter as it rises.
+    const t = this.session.settings.reducedMotion ? 0 : this.visualTime,
+      speed = active ? 110 + level * 160 : 75;
+    this.flow.forEach((layer, i) => {
+      layer.tilePositionY = (-t * speed) / (i ? 1.6 : 1);
+      layer.tilePositionX = Math.sin(t * 0.7 + i) * 6 + t * (i ? 3 : 6);
+      layer.setAlpha((i ? 0.32 : 0.6) + (active ? level * 0.2 : 0));
+    });
     this.puddle
       .setVisible(active)
       .setScale(0.7 + frame.localAccumulation * 0.8);
@@ -364,6 +445,26 @@ export class FloodScene extends AdventureScene {
       return;
     }
     super.update(time, delta);
+  }
+  protected objectiveId(): InteractionId | undefined {
+    const f = this.session.flood;
+    if (f.phase === "notStarted" || f.phase === "meetHasan") return "hasan";
+    if (f.phase === "investigate3") {
+      // Lead to the nearest place still to be looked at.
+      const open = FLOOD_RISKS.filter((r) => f.risks[r.id] !== "reviewed");
+      open.sort(
+        (a, b) =>
+          Math.hypot(a.approach.x - this.child.x, a.approach.y - this.child.y) -
+          Math.hypot(b.approach.x - this.child.x, b.approach.y - this.child.y),
+      );
+      return open[0]?.id;
+    }
+    if (f.phase === "choosePreparedness") return "floodPreparedness";
+    if (f.phase === "completed") return "floodExit";
+    return undefined;
+  }
+  protected objectiveBusy() {
+    return this.session.flood.locked;
   }
   diagnostics() {
     return {

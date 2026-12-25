@@ -474,17 +474,15 @@ export abstract class AdventureScene extends Phaser.Scene {
               : 0.35,
         ),
     );
-    const goal = objectiveFor(
-      this.sceneId,
-      this.session.quest,
-      this.session.schoolVisited,
-    );
+    const goal = this.objectiveId();
     this.marker?.update(
       dt,
       this.definition.hotspots.find((h) => h.id === goal),
       this.child,
       this.session.settings.reducedMotion,
-      Boolean(this.session.dialogue || this.session.inspection),
+      Boolean(
+        this.session.dialogue || this.session.inspection || this.objectiveBusy(),
+      ),
     );
     this.props.forEach((sprite, id) => {
       if (active?.id === id || this.selected?.id === id)
@@ -494,6 +492,18 @@ export abstract class AdventureScene extends Phaser.Scene {
     this.session.positions[this.sceneId] = { x: this.child.x, y: this.child.y };
     this.updateWorld();
     this.publish();
+  }
+  /** Where the objective marker points; chapter scenes can override it. */
+  protected objectiveId(): InteractionId | undefined {
+    return objectiveFor(
+      this.sceneId,
+      this.session.quest,
+      this.session.schoolVisited,
+    );
+  }
+  /** True while a scene's own panel is open, so the marker steps aside. */
+  protected objectiveBusy() {
+    return false;
   }
   /** Read-only, opt-in QA snapshot. No teleportation or quest mutation. */
   diagnostics() {
