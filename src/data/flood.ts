@@ -68,7 +68,8 @@ export const FLOOD_RISKS = [
   {
     id: "floodBridge",
     name: "Alçak taş köprü",
-    asset: "bridge",
+    // Same bridge, sheared so its deck runs level from bank to bank.
+    asset: "bridge-level",
     detail:
       "Köprüyü güvenli üst yoldan izliyoruz. Alçak geçiş su yükseldiğinde kullanılamaz.",
     why: "Taşkın suyunun derinliği ve akıntısı yanıltıcıdır. Köprüye veya suya girmek yerine uyarıları izleyip güvenli yüksek güzergâhı kullanırız.",
@@ -89,9 +90,9 @@ export const FLOOD_RISKS = [
       "AFİ: Alçak köprünün suya göre yüksekliğini düşün.",
       "AFİ: Köprüyü meydandan incele; taşkında köprü ve su geçilmez.",
     ],
-    x: 1638,
-    y: 1068,
-    width: 470,
+    x: 1662,
+    y: 998,
+    width: 425,
     approach: { x: 1090, y: 810 },
   },
 ] as const;

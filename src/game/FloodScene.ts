@@ -56,7 +56,7 @@ export class FloodScene extends AdventureScene {
   protected preloadWorld() {
     for (const a of [
       "area",
-      "bridge",
+      "bridge-level",
       "store",
       "drain",
       "hasan",
@@ -136,7 +136,7 @@ export class FloodScene extends AdventureScene {
       .setDepth(1200);
     this.flags.push(
       this.add
-        .text(1495, 890, "KAPALI", {
+        .text(1520, 825, "KAPALI", {
           fontFamily: "Arial",
           fontSize: "12px",
           color: "#fff8e1",
