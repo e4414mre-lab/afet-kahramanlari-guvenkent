@@ -295,6 +295,34 @@ export function GamePreview({
                           : `Güvenkent • ${status.scene === "TownHall" ? "Belediye" : "Şehir meydanı"}`}
           </h2>
         </div>
+        {import.meta.env.VITE_PLAYTEST === "1" &&
+          status.scene === "CitySquare" && (
+            // Playtest builds only (VITE_PLAYTEST=1): jump straight to a
+            // second-day region without replaying school and home. Never in
+            // the normal build.
+            <label className="playtest-jump">
+              Test: bölüm aç{" "}
+              <select
+                value=""
+                onChange={(e) => {
+                  const s = sessionRef.current;
+                  if (!s || !e.target.value) return;
+                  s.home.completedOnce = true;
+                  if (e.target.value === "flood") s.requestFlood();
+                  if (e.target.value === "forest") s.requestForest();
+                  if (e.target.value === "landslide") s.requestLandslide();
+                  if (e.target.value === "avalanche") s.requestAvalanche();
+                  s.notify();
+                }}
+              >
+                <option value="">Seç…</option>
+                <option value="flood">Sel</option>
+                <option value="forest">Orman yangını</option>
+                <option value="landslide">Heyelan</option>
+                <option value="avalanche">Çığ</option>
+              </select>
+            </label>
+          )}
         <button onClick={onSettings}>Ayarlar</button>
       </div>
       <div className="city-stage" aria-busy={status.transitioning}>
